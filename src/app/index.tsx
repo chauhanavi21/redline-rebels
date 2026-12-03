@@ -9,9 +9,12 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import SceneSurface from '../game/SceneSurface';
+import { BIKES, COURSES } from '../game/courses';
 import type { Control } from '../game/race';
+import { useCareer } from '../game/useCareer';
 import { useRace } from '../game/useRace';
 import { useRaceSound } from '../game/useRaceSound';
+import { cashText, Garage, RaceStatement } from '../ui/CareerPanel';
 import { digits, elapsedText, RaceSidebar } from '../ui/RaceSidebar';
 import { color, font } from '../ui/theme';
 import TouchControl from '../ui/TouchControl';
@@ -49,8 +52,12 @@ export default function Arcade() {
   const [sound, setSound] = useState(false);
   const [touch, setTouch] = useState(() => !web || (typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches));
   const [fullscreen, setFullscreen] = useState(false);
+  const [garage, setGarage] = useState(false);
   const supportsFullscreen = web && typeof document !== 'undefined' && document.fullscreenEnabled;
-  const { status, surface, reset, pause, resume, setControl } = useRace();
+  const { career, ready, statement, finish, buyOrEquip, restart, saveFailed } = useCareer();
+  const course = COURSES[career.round];
+  const bike = BIKES[career.equipped];
+  const { status, surface, reset, pause, resume, retire, setControl } = useRace(course, bike, finish);
   useRaceSound(sound, status);
 
   useEffect(() => {
@@ -65,6 +72,13 @@ export default function Arcade() {
       document.removeEventListener('fullscreenchange', updateFullscreen);
     };
   }, []);
+
+  useEffect(() => {
+    if (!web || !garage) return;
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === 'Escape') setGarage(false); };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [garage]);
 
   async function toggleFullscreen() {
     if (!web) return;
@@ -83,12 +97,23 @@ export default function Arcade() {
     : shortTouch ? Math.max(190, height - 110)
       : compact ? Math.max(330, stageWidth * 0.93) : Math.min(610, Math.max(400, stageWidth / 1.68));
   const active = status.phase === 'racing' || status.phase === 'countdown';
+  const careerEnded = career.state !== 'active';
+  const resultTitle = status.outcome === 'busted' ? 'BUSTED' : status.outcome === 'wrecked' ? 'BIKE WRECKED'
+    : status.outcome === 'retired' ? 'RETIRED' : ordinal[status.place] + ' PLACE';
+  const finishLabel = careerEnded ? 'Start new career' : statement?.qualified ? 'Next race' : 'Race again';
+  const finishDetail = career.state === 'bankrupt' ? 'OUT OF CASH' : career.state === 'champion' ? 'SERIES WON'
+    : statement?.qualified ? 'NEXT ROUND · ' + course.name.toUpperCase() : 'TOP THREE ADVANCE';
+
+  function newRun() {
+    restart();
+    reset('ready');
+  }
 
   const control = (type: Control, label: string, caption: string, primary = false) => (
     <TouchControl label={label} caption={caption} primary={primary} setPressed={(pressed) => setControl(type, pressed)} />
   );
 
-  if (!loaded && !fontError) return <View style={styles.screen} />;
+  if ((!loaded && !fontError) || !ready) return <View style={styles.screen} />;
 
   return (
     <SafeAreaView style={styles.screen}>
@@ -126,16 +151,24 @@ export default function Arcade() {
               <View style={[styles.stage, { height: stageHeight }, wide && styles.wideStage]}>
                 <SceneSurface {...surface} />
 
-                {status.phase === 'ready' && (
+                {status.phase === 'ready' && !garage && (
                   <View style={[styles.hero, compact && styles.heroCompact]} pointerEvents="box-none">
                     <View style={styles.eyebrow}>
                       <View style={styles.eyebrowLine} />
-                      <Text style={styles.eyebrowText}>{status.course.region.toUpperCase()}</Text>
+                      <Text style={styles.eyebrowText}>{careerEnded ? 'CAREER RESULT' : 'ROUND ' + (career.round + 1) + ' / ' + COURSES.length}</Text>
                     </View>
                     <Text accessibilityRole="header" style={[styles.title, { fontSize: compact ? 56 : stageWidth < 690 ? 76 : 94,
-                      lineHeight: compact ? 47 : stageWidth < 690 ? 66 : 81 }]}>{status.course.name.toUpperCase().replace(' ', '\n')}</Text>
-                    <Text style={styles.subtitle}>Race seven rivals through live traffic.</Text>
-                    <Action label="Start race" onPress={() => reset('countdown')} />
+                      lineHeight: compact ? 47 : stageWidth < 690 ? 66 : 81 }]}>{career.state === 'champion' ? 'SERIES\nWON'
+                        : career.state === 'bankrupt' ? 'OUT OF\nCASH' : course.name.toUpperCase().replace(' ', '\n')}</Text>
+                    <Text style={styles.subtitle}>{careerEnded ? cashText(career.cash) + ' FINAL BALANCE'
+                      : course.region + ' · ' + cashText(career.cash) + ' · Top three advance'}</Text>
+                    <View style={styles.heroActions}>
+                      {careerEnded ? <Action label="Start new career" onPress={newRun} />
+                        : <>
+                          <Action label="Start race" onPress={() => reset('countdown')} />
+                          <Action label="Garage" onPress={() => setGarage(true)} secondary />
+                        </>}
+                    </View>
                   </View>
                 )}
 
@@ -166,7 +199,7 @@ export default function Arcade() {
                         <Text style={styles.pursuitText}>{status.police === 'nearby' ? 'POLICE CLOSE' : 'POLICE PURSUIT'}</Text>
                       </View>
                     )}
-                    {status.notice !== '' && (
+                    {status.notice !== '' && status.notice !== 'POLICE PURSUIT' && (
                       <View style={styles.notice} pointerEvents="none">
                         <Text style={status.notice === 'GO!' ? styles.goText : styles.noticeText}>{status.notice}</Text>
                       </View>
@@ -194,32 +227,35 @@ export default function Arcade() {
                   </>
                 )}
 
-                {(status.phase === 'paused' || status.phase === 'finished') && (
+                {status.phase === 'paused' && (
                   <View style={styles.modal}>
                     <Text style={styles.eyebrowText}>{status.course.name.toUpperCase()}</Text>
-                    <Text accessibilityRole="header" style={styles.modalTitle}>
-                      {status.phase === 'paused' ? 'PAUSED' : status.outcome === 'busted' ? 'BUSTED'
-                        : status.outcome === 'wrecked' ? 'BIKE WRECKED' : ordinal[status.place] + ' PLACE'}
-                    </Text>
-                    {status.phase === 'finished' && <Text style={styles.resultTime}>
-                      {elapsedText(status.elapsed)} {' · '} {status.knockdowns} KNOCKDOWNS
-                    </Text>}
-                    <View style={[styles.modalActions, compact && styles.modalCompact]}>
-                      {status.phase === 'paused' ? (
-                        <Action label="Resume" onPress={resume} />
-                      ) : (
-                        <Action label="Race again" onPress={() => reset('countdown')} />
-                      )}
-                      <Action label={status.phase === 'paused' ? 'Restart' : 'Main menu'}
-                        onPress={() => reset(status.phase === 'paused' ? 'countdown' : 'ready')} secondary />
+                    <Text accessibilityRole="header" style={styles.modalTitle}>PAUSED</Text>
+                    <View style={styles.modalActions}>
+                      <Action label="Resume" onPress={resume} />
+                      <Action label="Retire" onPress={retire} secondary />
                     </View>
-                    {status.phase === 'paused' && (
-                      <Pressable accessibilityRole="button" onPress={() => reset('ready')} style={styles.menuLink}>
-                        <Text style={styles.menuText}>MAIN MENU</Text>
-                      </Pressable>
-                    )}
                   </View>
                 )}
+
+                {status.phase === 'finished' && !garage && (
+                  <View style={styles.result}>
+                    <ScrollView contentContainerStyle={styles.resultContent}>
+                      <Text style={styles.eyebrowText}>{status.course.name.toUpperCase()}</Text>
+                      <Text accessibilityRole="header" style={[styles.modalTitle, compact && styles.compactResultTitle]}>{resultTitle}</Text>
+                      <Text style={styles.resultTime}>{elapsedText(status.elapsed)} {' · '} {status.knockdowns} KNOCKDOWNS</Text>
+                      {statement && <RaceStatement statement={statement} />}
+                      <Text style={styles.finishDetail}>{finishDetail}</Text>
+                      <View style={styles.modalActions}>
+                        <Action label={finishLabel} onPress={careerEnded ? newRun : () => reset('countdown')} />
+                        {careerEnded ? <Action label="Main menu" onPress={() => reset('ready')} secondary />
+                          : <Action label="Garage" onPress={() => setGarage(true)} secondary />}
+                      </View>
+                    </ScrollView>
+                  </View>
+                )}
+
+                {garage && <Garage career={career} wide={stageWidth >= 520} onEquip={buyOrEquip} onClose={() => setGarage(false)} />}
 
                 {fullscreen && (
                   <Pressable accessibilityRole="button" accessibilityLabel="Exit fullscreen"
@@ -236,6 +272,7 @@ export default function Arcade() {
             <Text style={styles.footerText}>INSPIRED BY ROAD RASH</Text>
             <Text style={styles.footerText}>{status.course.name.toUpperCase()} <Text style={styles.footerSlash}>/</Text> {(status.course.length / 1000).toFixed(2)} KM</Text>
           </View>
+          {saveFailed && <Text accessibilityRole="alert" style={styles.saveWarning}>Progress could not be saved on this device.</Text>}
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -284,6 +321,7 @@ const styles = StyleSheet.create({
   eyebrowText: { color: '#ffc5a7', fontFamily: font.mono, fontSize: 10, letterSpacing: 2 },
   title: { fontFamily: font.display, color: '#fff1dc', paddingRight: 11, letterSpacing: 0.4, includeFontPadding: false },
   subtitle: { color: '#f2d9c8', fontSize: 13, marginTop: 15, marginBottom: 22 },
+  heroActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 7 },
   action: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 22,
     height: 47, paddingHorizontal: 16, borderRadius: 5, backgroundColor: color.accent, borderWidth: 1, borderColor: '#ffa285' },
   actionHover: { backgroundColor: '#ff846c' },
@@ -322,14 +360,16 @@ const styles = StyleSheet.create({
   touchCombat: { alignSelf: 'flex-end' },
   touchSteering: { flexDirection: 'row', justifyContent: 'space-between' },
   modal: { ...StyleSheet.absoluteFill, backgroundColor: '#1e1823c9', alignItems: 'center', justifyContent: 'center', gap: 11 },
-  modalTitle: { color: color.text, fontFamily: font.display, fontSize: 60, lineHeight: 68, paddingRight: 4 },
-  modalActions: { flexDirection: 'row', gap: 9 },
-  modalCompact: { gap: 6 },
-  resultTime: { color: '#fbd1ba', fontFamily: font.mono, fontSize: 13, letterSpacing: 1, marginBottom: 5 },
-  menuLink: { padding: 8 },
-  menuText: { color: '#ecd0ba', fontFamily: font.mono, fontSize: 10, letterSpacing: 0.5 },
+  modalTitle: { color: color.text, fontFamily: font.display, fontSize: 60, lineHeight: 68, paddingRight: 4, textAlign: 'center' },
+  modalActions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 7 },
+  result: { ...StyleSheet.absoluteFill, backgroundColor: '#1e1823e6' },
+  resultContent: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 12, paddingHorizontal: 5 },
+  compactResultTitle: { fontSize: 44, lineHeight: 50 },
+  resultTime: { color: '#fbd1ba', fontFamily: font.mono, fontSize: 11, letterSpacing: 0.6, marginBottom: 4 },
+  finishDetail: { color: '#f7c08f', fontFamily: font.mono, fontSize: 10, marginBottom: 4 },
   footer: { borderTopColor: color.divider, borderTopWidth: 1, marginTop: 17, paddingTop: 13, gap: 10,
     flexDirection: 'row', justifyContent: 'space-between' },
   footerText: { color: color.muted, fontFamily: font.mono, fontSize: 10, letterSpacing: 0.55 },
   footerSlash: { color: color.accent },
+  saveWarning: { color: '#f0a38c', fontSize: 12, paddingTop: 8 },
 });

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 import type { Attack } from './combat';
 import type { Bike, Course } from './courses';
-import { advanceRace, Control, createRace, emptyControls, Race, readStatus } from './race';
+import { advanceRace, Control, createRace, emptyControls, Race, RaceStatus, readStatus, retireRace } from './race';
 
 export type SceneSurfaceProps = {
   raceRef: React.RefObject<Race>;
@@ -21,13 +21,13 @@ function isAttack(control: Control): control is Attack {
   return control === 'punch' || control === 'kick' || control === 'weapon';
 }
 
-export function useRace() {
-  const race = useRef(createRace());
+export function useRace(course: Course, bike: Bike, onFinish: (status: RaceStatus) => void) {
+  const race = useRef(createRace('ready', course, bike));
   const frame = useRef<((clock: number) => void) | null>(null);
   const touch = useRef(emptyControls());
   const keys = useRef(new Set<string>());
   const queuedAttacks = useRef(new Set<Attack>());
-  const [status, setStatus] = useState(() => readStatus(createRace()));
+  const [status, setStatus] = useState(() => readStatus(createRace('ready', course, bike)));
 
   const registerFrame = useCallback((render: (clock: number) => void) => {
     frame.current = render;
@@ -40,11 +40,11 @@ export function useRace() {
     queuedAttacks.current.clear();
   }, []);
 
-  const reset = useCallback((phase: 'ready' | 'countdown', course?: Course, bike?: Bike) => {
+  const reset = useCallback((phase: 'ready' | 'countdown') => {
     clear();
-    race.current = createRace(phase, course ?? race.current.course, bike ?? race.current.bike);
+    race.current = createRace(phase, course, bike);
     setStatus(readStatus(race.current));
-  }, [clear]);
+  }, [bike, clear, course]);
 
   const pause = useCallback(() => {
     const current = race.current;
@@ -62,6 +62,15 @@ export function useRace() {
     setStatus(readStatus(current));
   }, []);
 
+  const retire = useCallback(() => {
+    const current = race.current;
+    if (current.phase !== 'paused') return;
+    retireRace(current);
+    const result = readStatus(current);
+    onFinish(result);
+    setStatus(result);
+  }, [onFinish]);
+
   const setControl = useCallback((control: Control, isDown: boolean) => {
     if (isAttack(control)) {
       if (isDown) queuedAttacks.current.add(control);
@@ -75,6 +84,10 @@ export function useRace() {
     let lastStatus = 0;
 
     function animate(now: number) {
+      if (race.current.phase === 'ready' && (race.current.course !== course || race.current.bike !== bike)) {
+        race.current = createRace('ready', course, bike);
+        setStatus(readStatus(race.current));
+      }
       const current = race.current;
       const phase = current.phase;
       const active = phase === 'racing' || phase === 'countdown';
@@ -85,7 +98,12 @@ export function useRace() {
         queuedAttacks.current.clear();
         advanceRace(current, input, last ? Math.min((now - last) / 1000, 0.04) : 0);
         if (now - lastStatus > 85 || phase !== current.phase) {
-          setStatus(readStatus(current));
+          const next = readStatus(current);
+          if (next.phase === 'finished') {
+            clear();
+            onFinish(next);
+          }
+          setStatus(next);
           lastStatus = now;
         }
       }
@@ -98,7 +116,7 @@ export function useRace() {
     }
     animation = requestAnimationFrame(animate);
     return () => cancelAnimationFrame(animation);
-  }, []);
+  }, [bike, clear, course, onFinish]);
 
   useEffect(() => {
     const appState = AppState.addEventListener('change', (state) => {
@@ -137,5 +155,5 @@ export function useRace() {
     };
   }, [pause, resume]);
 
-  return { status, surface: { raceRef: race, registerFrame }, reset, pause, resume, setControl };
+  return { status, surface: { raceRef: race, registerFrame }, reset, pause, resume, retire, setControl };
 }
