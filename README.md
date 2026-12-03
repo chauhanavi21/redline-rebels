@@ -24,7 +24,9 @@ Open the local URL Expo prints in a desktop browser and choose **Start race**.
 | Use equipped weapon | C |
 | Pause or resume | Esc or P |
 
-Attack when a rival is alongside your bike. The gold markers on the road equip a club, pipe, or chain with three uses. Knockdowns earn back some turbo charge. On a touchscreen, use the separate riding and attack controls.
+Attack when a rival is alongside your bike. The gold markers on the road equip a club, pipe, or chain with three uses. Knockdowns earn back some turbo charge. Four marked lanes leave room to pass traffic and rivals.
+
+On a phone, **Start race** opens a separate landscape screen. Turn your phone sideways if your browser asks. Punch, kick, weapon, and steering controls sit on the left. Turbo, brake, and throttle sit on the right.
 
 ## Career and garage
 
@@ -40,7 +42,7 @@ Run `npm start` and open the app in an Expo Go client that matches SDK 58, or us
 
 Run `npm run export:web` to build the static site into `dist/`. Serve that directory with a static HTTP server to play the production build locally or host it online.
 
-    python -m http.server 4174 --directory dist
+    npx serve dist --listen 4174
 
 Open `http://localhost:4174` after starting the server. You can also bundle the export in Electron or Tauri to ship a desktop executable. Both provide the desktop window and packaging, while the race simulation and artwork run as application code.
 

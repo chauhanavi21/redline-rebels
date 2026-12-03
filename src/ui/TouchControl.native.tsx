@@ -26,7 +26,7 @@ export default function TouchControl({ label, caption, primary, setPressed }: To
 }
 
 const styles = StyleSheet.create({
-  button: { minWidth: 42, height: 43, borderRadius: 6, borderWidth: 1, borderColor: '#e6c9ae80',
+  button: { minWidth: 48, height: 48, borderRadius: 6, borderWidth: 1, borderColor: '#e6c9ae80',
     backgroundColor: '#211b24e8', alignItems: 'center', justifyContent: 'center' },
   primary: { backgroundColor: '#a83a2bea' },
   active: { backgroundColor: '#d94530' },
