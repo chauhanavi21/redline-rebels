@@ -9,7 +9,7 @@ export const ROAD_HALF = 5.2;
 export type Phase = 'ready' | 'countdown' | 'racing' | 'paused' | 'finished';
 export type Control = 'accelerate' | 'brake' | 'left' | 'right' | 'boost' | Attack;
 export type Controls = Record<Control, boolean>;
-export type Outcome = 'finished' | 'busted' | 'wrecked';
+export type Outcome = 'finished' | 'busted' | 'wrecked' | 'retired';
 export type Swing = { strike: Strike; side: -1 | 1; remaining: number };
 
 type Rival = {
@@ -164,6 +164,10 @@ function finish(race: Race, outcome: Outcome) {
   race.notice = '';
 }
 
+export function retireRace(race: Race) {
+  if (race.phase === 'paused') finish(race, 'retired');
+}
+
 function crash(race: Race, damage: number, notice: string) {
   race.crashes += 1;
   race.condition = Math.max(0, race.condition - damage);
@@ -184,12 +188,11 @@ function tickSwing(swing: Swing | null, dt: number) {
 
 function chargeAttack(race: Race, attack: Attack | undefined, steer: number) {
   if (!attack || race.cooldown > 0 || race.speed < 6) return;
-  if (attack === 'weapon' && !race.weapon) {
+  const strike = attack === 'weapon' ? race.weapon?.kind : attack;
+  if (!strike) {
     announce(race, 'PICK UP A WEAPON');
     return;
   }
-  const strike = attack === 'weapon' ? race.weapon?.kind : attack;
-  if (!strike) return;
   const { label, power, reach, recovery } = strikes[strike];
   let target: Rival | undefined;
   let closest = Infinity;
