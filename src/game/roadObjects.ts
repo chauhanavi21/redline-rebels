@@ -19,7 +19,7 @@ export function makeTraffic(index: number, origin: number, course: Course): Traf
   const oncoming = index % 3 !== 1;
   const speed = oncoming ? -(23 + (index % 5) + course.difficulty * 2) : 21 + index % 8;
   return {
-    x: (oncoming ? -1 : 1) * (0.42 + (index % 4) * 0.065),
+    x: (oncoming ? -1 : 1) * (0.75 + ((index % 3) - 1) * 0.045),
     distance: origin + 325 + (index % 3) * 19,
     speed,
     color: carColors[index % carColors.length],
