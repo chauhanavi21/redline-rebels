@@ -1,5 +1,5 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { BOOST_SPEED, RaceStatus, RIDER_COUNT, TRACK_LENGTH } from '../game/race';
+import { RaceStatus, RIDER_COUNT, TURBO_INCREMENT } from '../game/race';
 import { color, font } from './theme';
 
 const labels = {
@@ -15,7 +15,9 @@ const bindings = [
   { label: 'Brake', keys: ['↓', 'S'] },
   { label: 'Steer', keys: ['←', '→', 'A', 'D'] },
   { label: 'Turbo', keys: ['SHIFT'] },
-  { label: 'Bump', keys: ['SPACE'] },
+  { label: 'Punch', keys: ['SPACE'] },
+  { label: 'Kick', keys: ['X'] },
+  { label: 'Use weapon', keys: ['C'] },
   { label: 'Pause', keys: ['ESC'] },
 ];
 
@@ -34,7 +36,7 @@ export function elapsedText(elapsed: number) {
 }
 
 export function RaceSidebar({ status, touch, wide }: { status: RaceStatus; touch: boolean; wide: boolean }) {
-  const litTicks = Math.round((status.kmh / (BOOST_SPEED * 3.6)) * ticks.length);
+  const litTicks = Math.round((status.kmh / ((status.bike.topSpeed + TURBO_INCREMENT) * 3.6)) * ticks.length);
   const boost = Math.round(status.boost * 100);
   const live = status.phase === 'racing';
 
@@ -87,10 +89,25 @@ export function RaceSidebar({ status, touch, wide }: { status: RaceStatus; touch
               </View>
             ))}
           </View>
+          <View style={styles.barLabels}>
+            <Text style={styles.label}>BIKE CONDITION</Text>
+            <Text style={[styles.label, status.condition <= 45 && styles.warning]}>{status.condition}%</Text>
+          </View>
+          <View accessibilityRole="progressbar" accessibilityLabel="Bike condition" aria-valuemin={0} aria-valuemax={100}
+            aria-valuenow={status.condition} style={styles.conditionBar}>
+            <View style={[styles.conditionFill, status.condition <= 45 && styles.conditionLow, { width: status.condition + '%' }]} />
+          </View>
+          <View style={[styles.barLabels, styles.inventory]}>
+            <Text style={styles.label}>WEAPON</Text>
+            <Text style={styles.weapon} accessibilityLabel={status.weapon
+              ? status.weapon.kind + ', ' + status.weapon.charges + ' uses' : 'Unarmed'}>
+              {status.weapon ? status.weapon.kind.toUpperCase() + ' ×' + status.weapon.charges : 'UNARMED'}
+            </Text>
+          </View>
         </View>
         <View accessibilityRole="progressbar" accessibilityLabel="Track progress" aria-valuemin={0}
-          aria-valuemax={TRACK_LENGTH} aria-valuenow={Math.floor(status.distance)} style={styles.track}>
-          <View style={[styles.trackFill, { width: (status.distance / TRACK_LENGTH) * 100 + '%' }]} />
+          aria-valuemax={status.course.length} aria-valuenow={Math.floor(status.distance)} style={styles.track}>
+          <View style={[styles.trackFill, { width: (status.distance / status.course.length) * 100 + '%' }]} />
         </View>
       </View>
 
@@ -134,6 +151,12 @@ const styles = StyleSheet.create({
   meters: { marginHorizontal: 16, paddingTop: 9, paddingBottom: 15, borderTopColor: color.divider, borderTopWidth: 1, gap: 7 },
   barLabels: { flexDirection: 'row', justifyContent: 'space-between' },
   boostValue: { color: '#ff9678' },
+  warning: { color: '#ff836f' },
+  conditionBar: { height: 4, backgroundColor: '#393633', borderRadius: 2, overflow: 'hidden' },
+  conditionFill: { height: 4, backgroundColor: '#d4ad83' },
+  conditionLow: { backgroundColor: color.accent },
+  inventory: { marginTop: 3 },
+  weapon: { color: '#f0c490', fontFamily: font.mono, fontSize: 10 },
   meter: { flexDirection: 'row', gap: 3 },
   barSlot: { flex: 1, height: 5, backgroundColor: '#3d302c', overflow: 'hidden', transform: [{ skewX: '-13deg' }] },
   barFill: { height: '100%', backgroundColor: color.accent },

@@ -130,11 +130,11 @@ export default function Arcade() {
                   <View style={[styles.hero, compact && styles.heroCompact]} pointerEvents="box-none">
                     <View style={styles.eyebrow}>
                       <View style={styles.eyebrowLine} />
-                      <Text style={styles.eyebrowText}>DESERT SPRINT</Text>
+                      <Text style={styles.eyebrowText}>{status.course.region.toUpperCase()}</Text>
                     </View>
                     <Text accessibilityRole="header" style={[styles.title, { fontSize: compact ? 56 : stageWidth < 690 ? 76 : 94,
-                      lineHeight: compact ? 47 : stageWidth < 690 ? 66 : 81 }]}>DUSTLINE{'\n'}PASS</Text>
-                    <Text style={styles.subtitle}>Seven rivals. One desert highway.</Text>
+                      lineHeight: compact ? 47 : stageWidth < 690 ? 66 : 81 }]}>{status.course.name.toUpperCase().replace(' ', '\n')}</Text>
+                    <Text style={styles.subtitle}>Race seven rivals through live traffic.</Text>
                     <Action label="Start race" onPress={() => reset('countdown')} />
                   </View>
                 )}
@@ -152,6 +152,7 @@ export default function Arcade() {
                         <Text style={styles.mobileStat}>{digits(status.kmh, 3)} <Text style={styles.mobileUnit}>KM/H</Text></Text>
                         <Text style={styles.mobileStat}>{digits(status.place)} <Text style={styles.mobileUnit}>/ 08</Text></Text>
                         <View style={styles.miniBar}><View style={[styles.miniFill, { width: status.boost * 100 + '%' }]} /></View>
+                        <Text style={styles.mobileUnit}>{status.condition}% BIKE</Text>
                       </View>
                     )}
                     <View style={styles.gameActions}>
@@ -159,6 +160,12 @@ export default function Arcade() {
                         <Text style={styles.gameButtonText}>Ⅱ</Text>
                       </Pressable>
                     </View>
+                    {status.police && (
+                      <View style={[styles.pursuit, touch && styles.pursuitTouch]} pointerEvents="none">
+                        <View style={[styles.pursuitLamp, status.police === 'nearby' && styles.pursuitClose]} />
+                        <Text style={styles.pursuitText}>{status.police === 'nearby' ? 'POLICE CLOSE' : 'POLICE PURSUIT'}</Text>
+                      </View>
+                    )}
                     {status.notice !== '' && (
                       <View style={styles.notice} pointerEvents="none">
                         <Text style={status.notice === 'GO!' ? styles.goText : styles.noticeText}>{status.notice}</Text>
@@ -166,15 +173,21 @@ export default function Arcade() {
                     )}
                     {touch && (
                       <View style={styles.touchPad} pointerEvents="box-none">
-                        <View style={styles.touchGroup}>
-                          {control('left', 'Steer left', '←')}
-                          {control('right', 'Steer right', '→')}
+                        <View style={[styles.touchGroup, styles.touchCombat]}>
+                          {control('punch', 'Punch', 'HIT')}
+                          {control('kick', 'Kick', 'KICK')}
+                          {control('weapon', 'Use weapon', status.weapon?.kind.toUpperCase() ?? 'GEAR')}
                         </View>
-                        <View style={styles.touchGroup}>
-                          {control('bump', 'Bump rival', 'BUMP')}
-                          {control('boost', 'Turbo boost', 'TURBO')}
-                          {control('brake', 'Brake', '↓')}
-                          {control('accelerate', 'Accelerate', '↑', true)}
+                        <View style={styles.touchSteering} pointerEvents="box-none">
+                          <View style={styles.touchGroup}>
+                            {control('left', 'Steer left', '←')}
+                            {control('right', 'Steer right', '→')}
+                          </View>
+                          <View style={styles.touchGroup}>
+                            {control('boost', 'Turbo boost', 'TURBO')}
+                            {control('brake', 'Brake', '↓')}
+                            {control('accelerate', 'Accelerate', '↑', true)}
+                          </View>
                         </View>
                       </View>
                     )}
@@ -183,11 +196,14 @@ export default function Arcade() {
 
                 {(status.phase === 'paused' || status.phase === 'finished') && (
                   <View style={styles.modal}>
-                    <Text style={styles.eyebrowText}>{status.phase === 'finished' ? 'FINISH LINE' : 'DUSTLINE PASS'}</Text>
+                    <Text style={styles.eyebrowText}>{status.course.name.toUpperCase()}</Text>
                     <Text accessibilityRole="header" style={styles.modalTitle}>
-                      {status.phase === 'finished' ? ordinal[status.place] + ' PLACE' : 'PAUSED'}
+                      {status.phase === 'paused' ? 'PAUSED' : status.outcome === 'busted' ? 'BUSTED'
+                        : status.outcome === 'wrecked' ? 'BIKE WRECKED' : ordinal[status.place] + ' PLACE'}
                     </Text>
-                    {status.phase === 'finished' && <Text style={styles.resultTime}>TIME {elapsedText(status.elapsed)}</Text>}
+                    {status.phase === 'finished' && <Text style={styles.resultTime}>
+                      {elapsedText(status.elapsed)} {' · '} {status.knockdowns} KNOCKDOWNS
+                    </Text>}
                     <View style={[styles.modalActions, compact && styles.modalCompact]}>
                       {status.phase === 'paused' ? (
                         <Action label="Resume" onPress={resume} />
@@ -218,7 +234,7 @@ export default function Arcade() {
 
           <View style={styles.footer}>
             <Text style={styles.footerText}>INSPIRED BY ROAD RASH</Text>
-            <Text style={styles.footerText}>DUSTLINE PASS <Text style={styles.footerSlash}>/</Text> 3.20 KM</Text>
+            <Text style={styles.footerText}>{status.course.name.toUpperCase()} <Text style={styles.footerSlash}>/</Text> {(status.course.length / 1000).toFixed(2)} KM</Text>
           </View>
         </View>
       </ScrollView>
@@ -285,6 +301,12 @@ const styles = StyleSheet.create({
   gameButtonText: { color: color.text, fontFamily: font.heading, fontSize: 17 },
   exitFull: { position: 'absolute', top: 12, right: 57 },
   notice: { position: 'absolute', top: '13%', alignSelf: 'center' },
+  pursuit: { position: 'absolute', top: 12, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 7,
+    backgroundColor: '#241b2adf', borderRadius: 5, paddingHorizontal: 10, paddingVertical: 6 },
+  pursuitTouch: { top: 51, alignSelf: 'flex-start', left: 12 },
+  pursuitLamp: { backgroundColor: '#5eacff', width: 6, height: 6, borderRadius: 3 },
+  pursuitClose: { backgroundColor: '#ff6e67' },
+  pursuitText: { color: '#fff1dd', fontFamily: font.mono, fontSize: 9 },
   noticeText: { color: '#ffe0aa', fontFamily: font.display, fontSize: 26, textShadowColor: '#372238',
     textShadowRadius: 6, textShadowOffset: { width: 1, height: 2 } },
   goText: { color: '#ffe0aa', fontFamily: font.display, fontSize: 68, textShadowColor: '#372238',
@@ -295,8 +317,10 @@ const styles = StyleSheet.create({
   mobileUnit: { fontFamily: font.mono, color: '#e2c4ad', fontSize: 8 },
   miniBar: { width: 27, height: 3, backgroundColor: '#654341' },
   miniFill: { height: '100%', backgroundColor: color.accent },
-  touchPad: { position: 'absolute', bottom: 10, left: 8, right: 8, flexDirection: 'row', justifyContent: 'space-between' },
+  touchPad: { position: 'absolute', bottom: 10, left: 8, right: 8, gap: 5 },
   touchGroup: { flexDirection: 'row', gap: 5 },
+  touchCombat: { alignSelf: 'flex-end' },
+  touchSteering: { flexDirection: 'row', justifyContent: 'space-between' },
   modal: { ...StyleSheet.absoluteFill, backgroundColor: '#1e1823c9', alignItems: 'center', justifyContent: 'center', gap: 11 },
   modalTitle: { color: color.text, fontFamily: font.display, fontSize: 60, lineHeight: 68, paddingRight: 4 },
   modalActions: { flexDirection: 'row', gap: 9 },
