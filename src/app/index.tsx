@@ -1,0 +1,311 @@
+import { BarlowCondensed_700Bold } from '@expo-google-fonts/barlow-condensed/700Bold';
+import { BarlowCondensed_800ExtraBold_Italic } from '@expo-google-fonts/barlow-condensed/800ExtraBold_Italic';
+import { IBMPlexMono_500Medium } from '@expo-google-fonts/ibm-plex-mono/500Medium';
+import { useFonts } from 'expo-font';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect, useState } from 'react';
+import {
+  Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import SceneSurface from '../game/SceneSurface';
+import type { Control } from '../game/race';
+import { useRace } from '../game/useRace';
+import { useRaceSound } from '../game/useRaceSound';
+import { digits, elapsedText, RaceSidebar } from '../ui/RaceSidebar';
+import { color, font } from '../ui/theme';
+import TouchControl from '../ui/TouchControl';
+
+const arenaID = 'redline-arena';
+const web = Platform.OS === 'web';
+const ordinal = ['', '1ST', '2ND', '3RD', '4TH', '5TH', '6TH', '7TH', '8TH'];
+
+function Action({ label, onPress, secondary = false }: { label: string; onPress: () => void; secondary?: boolean }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [
+      styles.action, secondary && styles.secondaryAction,
+      pressed && (secondary ? styles.secondaryHover : styles.actionHover),
+    ]}>
+      <Text style={[styles.actionText, secondary && styles.secondaryText]}>{label.toUpperCase()}</Text>
+      {!secondary && <Text style={styles.arrow}>→</Text>}
+    </Pressable>
+  );
+}
+
+function FullscreenIcon() {
+  return (
+    <View style={styles.fullscreenIcon}>
+      <View style={[styles.corner, styles.topLeft]} />
+      <View style={[styles.corner, styles.topRight]} />
+      <View style={[styles.corner, styles.bottomLeft]} />
+      <View style={[styles.corner, styles.bottomRight]} />
+    </View>
+  );
+}
+
+export default function Arcade() {
+  const { width, height } = useWindowDimensions();
+  const [loaded, fontError] = useFonts({ BarlowCondensed_700Bold, BarlowCondensed_800ExtraBold_Italic, IBMPlexMono_500Medium });
+  const [sound, setSound] = useState(false);
+  const [touch, setTouch] = useState(() => !web || (typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches));
+  const [fullscreen, setFullscreen] = useState(false);
+  const supportsFullscreen = web && typeof document !== 'undefined' && document.fullscreenEnabled;
+  const { status, surface, reset, pause, resume, setControl } = useRace();
+  useRaceSound(sound, status);
+
+  useEffect(() => {
+    if (!web) return;
+    const media = window.matchMedia('(pointer: coarse)');
+    const updateTouch = () => setTouch(media.matches);
+    const updateFullscreen = () => setFullscreen(document.fullscreenElement?.id === arenaID);
+    media.addEventListener('change', updateTouch);
+    document.addEventListener('fullscreenchange', updateFullscreen);
+    return () => {
+      media.removeEventListener('change', updateTouch);
+      document.removeEventListener('fullscreenchange', updateFullscreen);
+    };
+  }, []);
+
+  async function toggleFullscreen() {
+    if (!web) return;
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.getElementById(arenaID)?.requestFullscreen();
+  }
+
+  const shortTouch = touch && width > height && height < 480;
+  const compact = width < 620 || shortTouch;
+  const wide = width >= 920 && !shortTouch;
+  const gutter = compact ? 16 : 36;
+  const shellWidth = Math.min(1348, width - gutter * 2);
+  const stageWidth = shellWidth - (wide ? 266 : 0);
+  const stageHeight = fullscreen
+    ? Math.min(height - 32, stageWidth / 1.48)
+    : shortTouch ? Math.max(190, height - 110)
+      : compact ? Math.max(330, stageWidth * 0.93) : Math.min(610, Math.max(400, stageWidth / 1.68));
+  const active = status.phase === 'racing' || status.phase === 'countdown';
+
+  const control = (type: Control, label: string, caption: string, primary = false) => (
+    <TouchControl label={label} caption={caption} primary={primary} setPressed={(pressed) => setControl(type, pressed)} />
+  );
+
+  if (!loaded && !fontError) return <View style={styles.screen} />;
+
+  return (
+    <SafeAreaView style={styles.screen}>
+      <StatusBar style="light" />
+      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+        <View style={[styles.shell, { width: shellWidth }]}>
+          <View style={[styles.header, compact && styles.compactHeader]}>
+            <View style={styles.brand}>
+              <View style={styles.mark}>
+                <View style={styles.slash} />
+                <View style={[styles.slash, styles.secondSlash]} />
+                <View style={[styles.slash, styles.thirdSlash]} />
+              </View>
+              <Text accessibilityRole="header" style={[styles.brandText, compact && styles.compactBrand]}>
+                REDLINE <Text style={styles.brandSecond}>REBELS</Text>
+              </Text>
+            </View>
+            <View style={styles.headerButtons}>
+              <Pressable accessibilityRole="button" accessibilityLabel={sound ? 'Mute sound' : 'Enable sound'} onPress={() => setSound(!sound)}
+                style={({ pressed }) => [styles.iconButton, pressed && styles.iconHover]}>
+                <Text style={[styles.soundMark, sound && styles.soundActive]}>♫</Text>
+                <Text style={styles.buttonLabel}>SOUND {sound ? 'ON' : 'OFF'}</Text>
+              </Pressable>
+              {supportsFullscreen && !compact && (
+                <Pressable accessibilityRole="button" accessibilityLabel="Enter fullscreen" onPress={() => void toggleFullscreen().catch(() => {})}
+                  style={({ pressed }) => [styles.iconButton, pressed && styles.iconHover]}>
+                  <FullscreenIcon />
+                </Pressable>
+              )}
+            </View>
+          </View>
+
+          <View nativeID={arenaID} style={[styles.arenaWrapper, fullscreen && styles.fullscreen]}>
+            <View style={[styles.arena, { width: shellWidth }, wide && styles.wideArena]}>
+              <View style={[styles.stage, { height: stageHeight }, wide && styles.wideStage]}>
+                <SceneSurface {...surface} />
+
+                {status.phase === 'ready' && (
+                  <View style={[styles.hero, compact && styles.heroCompact]} pointerEvents="box-none">
+                    <View style={styles.eyebrow}>
+                      <View style={styles.eyebrowLine} />
+                      <Text style={styles.eyebrowText}>DESERT SPRINT</Text>
+                    </View>
+                    <Text accessibilityRole="header" style={[styles.title, { fontSize: compact ? 56 : stageWidth < 690 ? 76 : 94,
+                      lineHeight: compact ? 47 : stageWidth < 690 ? 66 : 81 }]}>DUSTLINE{'\n'}PASS</Text>
+                    <Text style={styles.subtitle}>Seven rivals. One desert highway.</Text>
+                    <Action label="Start race" onPress={() => reset('countdown')} />
+                  </View>
+                )}
+
+                {status.phase === 'countdown' && (
+                  <View style={styles.centerNotice} pointerEvents="none">
+                    <Text accessibilityLabel={'Race starts in ' + status.countdown} style={styles.countdown}>{status.countdown}</Text>
+                  </View>
+                )}
+
+                {active && (
+                  <>
+                    {touch && (
+                      <View style={styles.mobileHud}>
+                        <Text style={styles.mobileStat}>{digits(status.kmh, 3)} <Text style={styles.mobileUnit}>KM/H</Text></Text>
+                        <Text style={styles.mobileStat}>{digits(status.place)} <Text style={styles.mobileUnit}>/ 08</Text></Text>
+                        <View style={styles.miniBar}><View style={[styles.miniFill, { width: status.boost * 100 + '%' }]} /></View>
+                      </View>
+                    )}
+                    <View style={styles.gameActions}>
+                      <Pressable accessibilityRole="button" accessibilityLabel="Pause race" onPress={pause} style={styles.gameButton}>
+                        <Text style={styles.gameButtonText}>Ⅱ</Text>
+                      </Pressable>
+                    </View>
+                    {status.notice !== '' && (
+                      <View style={styles.notice} pointerEvents="none">
+                        <Text style={status.notice === 'GO!' ? styles.goText : styles.noticeText}>{status.notice}</Text>
+                      </View>
+                    )}
+                    {touch && (
+                      <View style={styles.touchPad} pointerEvents="box-none">
+                        <View style={styles.touchGroup}>
+                          {control('left', 'Steer left', '←')}
+                          {control('right', 'Steer right', '→')}
+                        </View>
+                        <View style={styles.touchGroup}>
+                          {control('bump', 'Bump rival', 'BUMP')}
+                          {control('boost', 'Turbo boost', 'TURBO')}
+                          {control('brake', 'Brake', '↓')}
+                          {control('accelerate', 'Accelerate', '↑', true)}
+                        </View>
+                      </View>
+                    )}
+                  </>
+                )}
+
+                {(status.phase === 'paused' || status.phase === 'finished') && (
+                  <View style={styles.modal}>
+                    <Text style={styles.eyebrowText}>{status.phase === 'finished' ? 'FINISH LINE' : 'DUSTLINE PASS'}</Text>
+                    <Text accessibilityRole="header" style={styles.modalTitle}>
+                      {status.phase === 'finished' ? ordinal[status.place] + ' PLACE' : 'PAUSED'}
+                    </Text>
+                    {status.phase === 'finished' && <Text style={styles.resultTime}>TIME {elapsedText(status.elapsed)}</Text>}
+                    <View style={[styles.modalActions, compact && styles.modalCompact]}>
+                      {status.phase === 'paused' ? (
+                        <Action label="Resume" onPress={resume} />
+                      ) : (
+                        <Action label="Race again" onPress={() => reset('countdown')} />
+                      )}
+                      <Action label={status.phase === 'paused' ? 'Restart' : 'Main menu'}
+                        onPress={() => reset(status.phase === 'paused' ? 'countdown' : 'ready')} secondary />
+                    </View>
+                    {status.phase === 'paused' && (
+                      <Pressable accessibilityRole="button" onPress={() => reset('ready')} style={styles.menuLink}>
+                        <Text style={styles.menuText}>MAIN MENU</Text>
+                      </Pressable>
+                    )}
+                  </View>
+                )}
+
+                {fullscreen && (
+                  <Pressable accessibilityRole="button" accessibilityLabel="Exit fullscreen"
+                    onPress={() => void toggleFullscreen().catch(() => {})} style={[styles.gameButton, styles.exitFull]}>
+                    <FullscreenIcon />
+                  </Pressable>
+                )}
+              </View>
+              <RaceSidebar status={status} touch={touch} wide={wide} />
+            </View>
+          </View>
+
+          <View style={styles.footer}>
+            <Text style={styles.footerText}>INSPIRED BY ROAD RASH</Text>
+            <Text style={styles.footerText}>DUSTLINE PASS <Text style={styles.footerSlash}>/</Text> 3.20 KM</Text>
+          </View>
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { backgroundColor: color.background, flex: 1 },
+  scroll: { alignItems: 'center', paddingBottom: 22 },
+  shell: { maxWidth: 1348 },
+  header: { minHeight: 83, borderBottomWidth: 1, borderBottomColor: color.divider, alignItems: 'center',
+    flexDirection: 'row', justifyContent: 'space-between', gap: 10 },
+  compactHeader: { minHeight: 65 },
+  brand: { flexDirection: 'row', alignItems: 'center', gap: 9 },
+  mark: { width: 35, height: 28, flexDirection: 'row', alignItems: 'center', gap: 3, paddingLeft: 4 },
+  slash: { backgroundColor: color.accent, height: 22, width: 7, transform: [{ skewX: '-24deg' }], borderRadius: 0.5 },
+  secondSlash: { backgroundColor: '#e4553e', height: 19 },
+  thirdSlash: { backgroundColor: '#9e382d', height: 15 },
+  brandText: { color: color.text, fontFamily: font.display, fontSize: 34, letterSpacing: 0.6, lineHeight: 37, paddingRight: 4 },
+  compactBrand: { fontSize: 26, lineHeight: 30 },
+  brandSecond: { color: color.accent },
+  headerButtons: { flexDirection: 'row', gap: 8 },
+  iconButton: { height: 35, minWidth: 36, borderWidth: 1, borderRadius: 5, borderColor: color.divider,
+    flexDirection: 'row', gap: 7, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 9, backgroundColor: color.panel },
+  iconHover: { backgroundColor: '#332a26' },
+  buttonLabel: { fontFamily: font.mono, color: '#d8cabc', fontSize: 9, letterSpacing: 0.3 },
+  soundMark: { color: '#c6b19e', fontSize: 17, lineHeight: 18 },
+  soundActive: { color: color.accent },
+  fullscreenIcon: { width: 13, height: 13 },
+  corner: { position: 'absolute', height: 5, width: 5, borderColor: '#d8cabc' },
+  topLeft: { left: 0, top: 0, borderLeftWidth: 1.3, borderTopWidth: 1.3 },
+  topRight: { right: 0, top: 0, borderRightWidth: 1.3, borderTopWidth: 1.3 },
+  bottomLeft: { left: 0, bottom: 0, borderLeftWidth: 1.3, borderBottomWidth: 1.3 },
+  bottomRight: { right: 0, bottom: 0, borderRightWidth: 1.3, borderBottomWidth: 1.3 },
+  arenaWrapper: { paddingTop: 23 },
+  fullscreen: { flex: 1, height: '100%', width: '100%', backgroundColor: color.background,
+    paddingTop: 0, alignItems: 'center', justifyContent: 'center' },
+  arena: { gap: 16 },
+  wideArena: { flexDirection: 'row' },
+  stage: { backgroundColor: '#6d4c54', borderColor: '#533932', borderWidth: 1, borderRadius: 9, overflow: 'hidden' },
+  wideStage: { flex: 1 },
+  hero: { flex: 1, alignItems: 'flex-start', justifyContent: 'center', paddingHorizontal: '6.4%', paddingBottom: 5 },
+  heroCompact: { paddingHorizontal: 17 },
+  eyebrow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 9 },
+  eyebrowLine: { backgroundColor: '#fe9676', width: 19, height: 2 },
+  eyebrowText: { color: '#ffc5a7', fontFamily: font.mono, fontSize: 10, letterSpacing: 2 },
+  title: { fontFamily: font.display, color: '#fff1dc', paddingRight: 11, letterSpacing: 0.4, includeFontPadding: false },
+  subtitle: { color: '#f2d9c8', fontSize: 13, marginTop: 15, marginBottom: 22 },
+  action: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 22,
+    height: 47, paddingHorizontal: 16, borderRadius: 5, backgroundColor: color.accent, borderWidth: 1, borderColor: '#ffa285' },
+  actionHover: { backgroundColor: '#ff846c' },
+  actionText: { fontFamily: font.mono, fontSize: 12, color: color.ink, letterSpacing: 0.7 },
+  arrow: { color: color.ink, fontSize: 20, lineHeight: 24 },
+  secondaryAction: { backgroundColor: '#211c23', borderColor: '#6f5754' },
+  secondaryHover: { backgroundColor: '#3d2d34' },
+  secondaryText: { color: color.text },
+  centerNotice: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', paddingBottom: 80 },
+  countdown: { fontFamily: font.display, fontSize: 116, color: '#ffead0', textShadowColor: '#271b2c',
+    textShadowRadius: 10, textShadowOffset: { width: 2, height: 4 } },
+  gameActions: { position: 'absolute', top: 12, right: 12, flexDirection: 'row' },
+  gameButton: { backgroundColor: '#231c26df', borderColor: '#d9b4a065', borderWidth: 1,
+    borderRadius: 5, width: 37, height: 35, justifyContent: 'center', alignItems: 'center' },
+  gameButtonText: { color: color.text, fontFamily: font.heading, fontSize: 17 },
+  exitFull: { position: 'absolute', top: 12, right: 57 },
+  notice: { position: 'absolute', top: '13%', alignSelf: 'center' },
+  noticeText: { color: '#ffe0aa', fontFamily: font.display, fontSize: 26, textShadowColor: '#372238',
+    textShadowRadius: 6, textShadowOffset: { width: 1, height: 2 } },
+  goText: { color: '#ffe0aa', fontFamily: font.display, fontSize: 68, textShadowColor: '#372238',
+    textShadowRadius: 8, textShadowOffset: { width: 1, height: 3 } },
+  mobileHud: { position: 'absolute', top: 12, left: 12, flexDirection: 'row', alignItems: 'center', gap: 10,
+    paddingHorizontal: 8, minHeight: 35, backgroundColor: '#231c26df', borderRadius: 5 },
+  mobileStat: { fontFamily: font.heading, color: color.text, fontSize: 18 },
+  mobileUnit: { fontFamily: font.mono, color: '#e2c4ad', fontSize: 8 },
+  miniBar: { width: 27, height: 3, backgroundColor: '#654341' },
+  miniFill: { height: '100%', backgroundColor: color.accent },
+  touchPad: { position: 'absolute', bottom: 10, left: 8, right: 8, flexDirection: 'row', justifyContent: 'space-between' },
+  touchGroup: { flexDirection: 'row', gap: 5 },
+  modal: { ...StyleSheet.absoluteFill, backgroundColor: '#1e1823c9', alignItems: 'center', justifyContent: 'center', gap: 11 },
+  modalTitle: { color: color.text, fontFamily: font.display, fontSize: 60, lineHeight: 68, paddingRight: 4 },
+  modalActions: { flexDirection: 'row', gap: 9 },
+  modalCompact: { gap: 6 },
+  resultTime: { color: '#fbd1ba', fontFamily: font.mono, fontSize: 13, letterSpacing: 1, marginBottom: 5 },
+  menuLink: { padding: 8 },
+  menuText: { color: '#ecd0ba', fontFamily: font.mono, fontSize: 10, letterSpacing: 0.5 },
+  footer: { borderTopColor: color.divider, borderTopWidth: 1, marginTop: 17, paddingTop: 13, gap: 10,
+    flexDirection: 'row', justifyContent: 'space-between' },
+  footerText: { color: color.muted, fontFamily: font.mono, fontSize: 10, letterSpacing: 0.55 },
+  footerSlash: { color: color.accent },
+});
