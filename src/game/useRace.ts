@@ -50,6 +50,7 @@ export function useRace(course: Course, bike: Bike, onFinish: (status: RaceStatu
     clear();
     current.phase = 'paused';
     current.boosting = false;
+    current.throttle = false;
     setStatus(readStatus(current));
   }, [clear]);
 

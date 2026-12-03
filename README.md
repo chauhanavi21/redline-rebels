@@ -29,6 +29,8 @@ Kick when a rival is lined up beside you. A kick sweeps across the road and knoc
 
 On a phone, **Start race** opens a separate landscape screen. Turn your phone sideways if your browser asks. Punch, kick, weapon, chain, and steering controls sit on the left. Turbo, brake, and throttle sit on the right.
 
+Turn sound on to hear the race soundtrack and engine revs. The engine pitch rises as you accelerate and drops at each gear change.
+
 ## Career and garage
 
 Start with $650 and a Street Twin. Finish in the top three to earn a prize and advance to a longer, tougher course. The results screen shows any repairs, hospital charges, or arrest fine before you choose your next race. Retiring also settles any expenses incurred during that attempt.

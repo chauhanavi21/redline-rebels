@@ -66,7 +66,7 @@ export default function Arcade({ raceScreen = false }: { raceScreen?: boolean })
   const canDrive = raceScreen && ready && !careerEnded && !rotateRequired;
   const { status, surface, startNextRace, pause, resume, retire, setControl } = useRace(course, bike, finish, focused, canDrive);
   const active = status.phase === 'racing' || status.phase === 'countdown';
-  useRaceSound(sound && focused && !rotateRequired, status);
+  useRaceSound(sound && raceScreen && focused && !rotateRequired, status);
   usePreventRemove(raceScreen && (active || status.phase === 'paused'), pause);
 
   useEffect(() => {
