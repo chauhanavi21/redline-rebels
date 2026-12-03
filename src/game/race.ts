@@ -38,7 +38,7 @@ export type Race = {
 
 export type RaceStatus = Pick<
   Race,
-  'phase' | 'countdown' | 'distance' | 'place' | 'boost' | 'boosting' | 'elapsed' | 'notice'
+  'phase' | 'countdown' | 'distance' | 'place' | 'boost' | 'elapsed' | 'notice'
 > & { kmh: number };
 
 const grid = [
@@ -86,7 +86,6 @@ export function readStatus(race: Race): RaceStatus {
     kmh: Math.round(race.speed * 3.6),
     place: race.place,
     boost: race.boost,
-    boosting: race.boosting,
     elapsed: race.elapsed,
     notice: race.notice,
   };
