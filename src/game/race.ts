@@ -37,6 +37,7 @@ export type Race = {
   lean: number;
   boost: number;
   boosting: boolean;
+  throttle: boolean;
   swing: Swing | null;
   cooldown: number;
   shake: number;
@@ -62,7 +63,7 @@ export type Race = {
 
 export type RaceStatus = Pick<
   Race,
-  'phase' | 'course' | 'bike' | 'countdown' | 'distance' | 'place' | 'boost' | 'elapsed' | 'notice'
+  'phase' | 'course' | 'bike' | 'countdown' | 'distance' | 'place' | 'boost' | 'boosting' | 'throttle' | 'elapsed' | 'notice'
   | 'condition' | 'crashes' | 'knockdowns' | 'weapon' | 'chainCharges' | 'outcome'
 > & { kmh: number; police: 'pursuit' | 'nearby' | null };
 
@@ -98,6 +99,7 @@ export function createRace(phase: 'ready' | 'countdown' = 'ready', course: Cours
     lean: 0,
     boost: 1,
     boosting: false,
+    throttle: false,
     swing: null,
     cooldown: 0,
     shake: 0,
@@ -141,6 +143,8 @@ export function readStatus(race: Race): RaceStatus {
     kmh: Math.round(race.speed * 3.6),
     place: race.place,
     boost: race.boost,
+    boosting: race.boosting,
+    throttle: race.throttle,
     elapsed: race.elapsed,
     notice: race.notice,
     condition: Math.ceil(race.condition),
@@ -162,6 +166,7 @@ function finish(race: Race, outcome: Outcome) {
   race.outcome = outcome;
   race.phase = 'finished';
   race.boosting = false;
+  race.throttle = false;
   race.notice = '';
 }
 
@@ -176,6 +181,7 @@ function crash(race: Race, damage: number, notice: string) {
   race.down = 2.15;
   race.swing = null;
   race.boosting = false;
+  race.throttle = false;
   race.shake = 0.88;
   announce(race, notice);
   if (!race.condition) finish(race, 'wrecked');
@@ -338,6 +344,7 @@ export function advanceRace(race: Race, input: Controls, dt: number) {
   if (race.phase !== 'racing') return;
 
   const recovering = race.down > 0;
+  race.throttle = !recovering && input.accelerate && !input.brake;
   race.elapsed += dt;
   race.cooldown = Math.max(0, race.cooldown - dt);
   race.grace = Math.max(0, race.grace - dt);
@@ -361,7 +368,7 @@ export function advanceRace(race: Race, input: Controls, dt: number) {
     const bendDrift = bend * ratio * (8.32 / ROAD_HALF);
     race.x = clamp(race.x + (steeringSpeed - bendDrift) * dt, -1.44, 1.44);
     race.lean += (steer - race.lean) * Math.min(1, 9 * dt);
-    race.boosting = input.boost && input.accelerate && !input.brake && race.boost > 0;
+    race.boosting = input.boost && race.throttle && race.boost > 0;
     const offRoad = Math.abs(race.x) > 1.03;
     const topSpeed = race.bike.topSpeed + (race.boosting ? TURBO_INCREMENT : 0);
     const speedLimit = offRoad ? 42 : topSpeed * (0.88 + race.condition * 0.0012);
@@ -370,7 +377,7 @@ export function advanceRace(race: Race, input: Controls, dt: number) {
 
     if (input.brake) race.speed = Math.max(0, race.speed - 32 * dt);
     else if (race.speed > speedLimit) race.speed = Math.max(speedLimit, race.speed - (offRoad ? 35 : 14) * dt);
-    else if (input.accelerate) {
+    else if (race.throttle) {
       const acceleration = (race.boosting ? 28 : race.bike.acceleration - 10 * ratio) - trackGrade(race.distance, race.course) * 8;
       race.speed = Math.min(speedLimit, race.speed + acceleration * dt);
     } else race.speed = Math.max(0, race.speed - 5.7 * dt);
