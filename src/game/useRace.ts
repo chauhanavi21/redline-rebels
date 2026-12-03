@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
+import type { Attack } from './combat';
+import type { Bike, Course } from './courses';
 import { advanceRace, Control, createRace, emptyControls, Race, readStatus } from './race';
 
 export type SceneSurfaceProps = {
@@ -12,15 +14,19 @@ const keyBindings: Record<string, Control> = {
   ArrowDown: 'brake', KeyS: 'brake',
   ArrowLeft: 'left', KeyA: 'left',
   ArrowRight: 'right', KeyD: 'right',
-  ShiftLeft: 'boost', ShiftRight: 'boost', Space: 'bump',
+  ShiftLeft: 'boost', ShiftRight: 'boost', Space: 'punch', KeyX: 'kick', KeyC: 'weapon',
 };
+
+function isAttack(control: Control): control is Attack {
+  return control === 'punch' || control === 'kick' || control === 'weapon';
+}
 
 export function useRace() {
   const race = useRef(createRace());
   const frame = useRef<((clock: number) => void) | null>(null);
   const touch = useRef(emptyControls());
   const keys = useRef(new Set<string>());
-  const bump = useRef(false);
+  const queuedAttacks = useRef(new Set<Attack>());
   const [status, setStatus] = useState(() => readStatus(createRace()));
 
   const registerFrame = useCallback((render: (clock: number) => void) => {
@@ -31,12 +37,12 @@ export function useRace() {
   const clear = useCallback(() => {
     keys.current.clear();
     touch.current = emptyControls();
-    bump.current = false;
+    queuedAttacks.current.clear();
   }, []);
 
-  const reset = useCallback((phase: 'ready' | 'countdown') => {
+  const reset = useCallback((phase: 'ready' | 'countdown', course?: Course, bike?: Bike) => {
     clear();
-    race.current = createRace(phase);
+    race.current = createRace(phase, course ?? race.current.course, bike ?? race.current.bike);
     setStatus(readStatus(race.current));
   }, [clear]);
 
@@ -57,8 +63,9 @@ export function useRace() {
   }, []);
 
   const setControl = useCallback((control: Control, isDown: boolean) => {
-    if (control === 'bump' && isDown) bump.current = true;
-    touch.current[control] = isDown;
+    if (isAttack(control)) {
+      if (isDown) queuedAttacks.current.add(control);
+    } else touch.current[control] = isDown;
   }, []);
 
   useEffect(() => {
@@ -72,12 +79,10 @@ export function useRace() {
       const phase = current.phase;
       const active = phase === 'racing' || phase === 'countdown';
       if (active) {
-        const input = { ...touch.current, bump: bump.current };
-        for (const key of keys.current) {
-          const control = keyBindings[key];
-          if (control !== 'bump') input[control] = true;
-        }
-        bump.current = false;
+        const input = { ...touch.current };
+        for (const key of keys.current) input[keyBindings[key]] = true;
+        for (const attack of queuedAttacks.current) input[attack] = true;
+        queuedAttacks.current.clear();
         advanceRace(current, input, last ? Math.min((now - last) / 1000, 0.04) : 0);
         if (now - lastStatus > 85 || phase !== current.phase) {
           setStatus(readStatus(current));
@@ -112,8 +117,9 @@ export function useRace() {
       const control = keyBindings[event.code];
       if (!active || !control || event.metaKey || event.ctrlKey || event.altKey) return;
       event.preventDefault();
-      if (control === 'bump' && !event.repeat) bump.current = true;
-      keys.current.add(event.code);
+      if (isAttack(control)) {
+        if (!event.repeat) queuedAttacks.current.add(control);
+      } else keys.current.add(event.code);
     }
 
     function keyUp(event: KeyboardEvent) {

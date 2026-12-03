@@ -6,7 +6,8 @@ import type { RaceStatus } from './race';
 export function useRaceSound(enabled: boolean, { phase, countdown, kmh, notice }: RaceStatus) {
   const players = useRef<{ engine: AudioPlayer; signal: AudioPlayer } | null>(null);
   const running = enabled && phase === 'racing';
-  const cue = enabled && (phase === 'countdown' ? countdown : notice === 'GO!' ? 4 : notice === 'CLEAN BUMP' ? 5 : 0);
+  const cue = enabled && (phase === 'countdown' ? countdown : notice === 'GO!' ? 4
+    : notice === 'KNOCKDOWN' || notice.includes('CRASH') ? 5 : notice === 'POLICE PURSUIT' ? 6 : 0);
 
   useEffect(() => {
     const engine = createAudioPlayer(require('../../assets/engine.wav'));
@@ -38,7 +39,7 @@ export function useRaceSound(enabled: boolean, { phase, countdown, kmh, notice }
     const signal = players.current?.signal;
     if (!cue || !signal) return;
     let current = true;
-    signal.setPlaybackRate(cue === 4 ? 1.45 : cue === 5 ? 0.64 : 1);
+    signal.setPlaybackRate(cue === 4 ? 1.45 : cue === 5 ? 0.64 : cue === 6 ? 1.75 : 1);
     void signal.seekTo(0).then(() => { if (current) signal.play(); }).catch(() => {});
     return () => { current = false; };
   }, [cue]);

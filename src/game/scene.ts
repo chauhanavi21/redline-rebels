@@ -1,4 +1,5 @@
-import { clamp, Race, ROAD_HALF, TOP_SPEED, TRACK_LENGTH, trackCenter, trackHeading } from './race';
+import { Course, trackCenter, trackElevation, trackGrade, trackHeading } from './courses';
+import { clamp, Race, ROAD_HALF, Swing } from './race';
 
 export type Gradient = {
   from: [number, number];
@@ -40,9 +41,19 @@ const mesas = [
   [1.03, 0.362],
 ];
 
-function landscape(p: Painter, w: number, h: number, horizon: number, shift: number, clock: number) {
+const palettes = {
+  desert: { sky: ['#302846', '#7c4759', '#db8263', '#fac18a'], sun: ['#ffe9af', '#ffd18f', '#fc9b70'],
+    ridges: ['#784c65', '#b16d75'], foreground: ['#50384e', '#774655', '#bd726b'], ground: ['#c17d65', '#a25a4b', '#67404b'] },
+  forest: { sky: ['#273e54', '#53777e', '#a1b99d', '#e8cf9c'], sun: ['#fff4ce', '#ecdfa6', '#c9c195'],
+    ridges: ['#5f7a75', '#91a28a'], foreground: ['#253e3a', '#496447', '#76845c'], ground: ['#879168', '#596646', '#333f31'] },
+  mountain: { sky: ['#192a4c', '#405e85', '#8d9db5', '#ecba9a'], sun: ['#ffe5cd', '#e7bfd0', '#b7a7ce'],
+    ridges: ['#6b7692', '#9d91a1'], foreground: ['#34394e', '#5a5668', '#877587'], ground: ['#9d8992', '#6a6575', '#3b4053'] },
+};
+
+function landscape(p: Painter, w: number, h: number, horizon: number, shift: number, clock: number, terrain: Course['terrain']) {
+  const palette = palettes[terrain];
   p.rect(0, 0, w, horizon + 2, gradient(0, horizon,
-    [0, '#302846'], [0.33, '#7c4759'], [0.68, '#db8263'], [1, '#fac18a']));
+    [0, palette.sky[0]], [0.33, palette.sky[1]], [0.68, palette.sky[2]], [1, palette.sky[3]]));
 
   for (let i = 0; i < 45; i++) {
     const x = noise(i) * w;
@@ -57,7 +68,7 @@ function landscape(p: Painter, w: number, h: number, horizon: number, shift: num
   p.ellipse(sunX, sunY, radius * 1.53, radius * 1.53, '#ffad6717');
   p.ellipse(sunX, sunY, radius * 1.23, radius * 1.23, '#ffad6724');
   p.ellipse(sunX, sunY, radius, radius, gradient(sunY - radius, sunY + radius,
-    [0, '#ffe9af'], [0.62, '#ffd18f'], [1, '#fc9b70']));
+    [0, palette.sun[0]], [0.62, palette.sun[1]], [1, palette.sun[2]]));
 
   for (let i = 0; i < 15; i++) {
     const x = (noise(i + 310) * 1.27 - 0.11) * w - shift * 0.4 + Math.sin(clock * 0.05 + i) * h * 0.006;
@@ -72,19 +83,19 @@ function landscape(p: Painter, w: number, h: number, horizon: number, shift: num
   p.polygon([-4, backPeaks[0][1] * h, ...backPeaks.flatMap(([x, y]) =>
     [x * w - shift * Math.sin(x * Math.PI) * 0.38, y * h]),
   w + 4, backPeaks[backPeaks.length - 1][1] * h, w + 4, horizon + 8, -4, horizon + 8],
-  gradient(h * 0.27, horizon, [0, '#784c65'], [1, '#b16d75']));
+  gradient(h * 0.27, horizon, [0, palette.ridges[0]], [1, palette.ridges[1]]));
 
   for (let i = 2; i < backPeaks.length - 1; i += 2) {
     const [x, y] = backPeaks[i];
     const summit = x * w - shift * Math.sin(x * Math.PI) * 0.38;
     p.polygon([summit, y * h, summit + w * 0.031, (y + 0.051) * h,
       summit + w * 0.072, horizon, summit - w * 0.019, horizon * 0.938,
-      summit + w * 0.01, (y + 0.041) * h], i % 4 ? '#9d62746e' : '#593b5584');
+      summit + w * 0.01, (y + 0.041) * h], terrain === 'mountain' ? '#e5d9cfb2' : i % 4 ? '#a4947d6e' : '#39335365');
   }
 
   p.polygon([...mesas.flatMap(([x, y]) => [w * x - shift * Math.sin(x * Math.PI) * 0.62, h * y]),
     w + 30, horizon + 10, -30, horizon + 10],
-  gradient(h * 0.33, horizon, [0, '#50384e'], [0.56, '#774655'], [1, '#bd726b']));
+  gradient(h * 0.33, horizon, [0, palette.foreground[0]], [0.56, palette.foreground[1]], [1, palette.foreground[2]]));
 
   for (let i = 0; i < 25; i++) {
     const edge = i % 2 ? w : 0;
@@ -93,48 +104,45 @@ function landscape(p: Painter, w: number, h: number, horizon: number, shift: num
     const x = edge + side * w * noise(i + 890) * 0.17;
     const inset = w * (0.025 + noise(i + 944) * 0.11) * side;
     p.polygon([x, y, x + inset, y + h * 0.003, x + inset * 1.22, y + h * 0.009,
-      x + inset * 0.23, y + h * 0.007], i % 3 ? '#db8d7960' : '#2d244363');
+      x + inset * 0.23, y + h * 0.007], i % 3 ? '#e1b99150' : '#2d244363');
   }
 
   p.rect(0, horizon, w, h - horizon, gradient(horizon, h,
-    [0, '#c17d65'], [0.41, '#a25a4b'], [1, '#67404b']));
+    [0, palette.ground[0]], [0.41, palette.ground[1]], [1, palette.ground[2]]));
 }
 
-type Projection = (z: number) => { x: number; y: number; scale: number };
+type ProjectedPoint = { x: number; y: number; scale: number };
+type Projection = (z: number) => ProjectedPoint;
 
 function road(p: Painter, race: Race, w: number, h: number, horizon: number, project: Projection) {
   const { scale: groundScale } = project(1);
   const camHeight = 3.4;
   const depth = (y: number) => Math.min(570, camHeight * groundScale / (y - horizon));
   const roadEdge = ROAD_HALF;
-  const corners = (z1: number, z2: number, left: number, right: number) => {
-    const a = project(z1);
-    const b = project(z2);
-    return [
-      a.x + left * a.scale, a.y, a.x + right * a.scale, a.y,
-      b.x + right * b.scale, b.y + 0.7, b.x + left * b.scale, b.y + 0.7,
-    ];
-  };
+  const corners = (a: ProjectedPoint, b: ProjectedPoint, left: number, right: number) => [
+    a.x + left * a.scale, a.y, a.x + right * a.scale, a.y,
+    b.x + right * b.scale, b.y + 0.7, b.x + left * b.scale, b.y + 0.7,
+  ];
 
   for (let y = horizon + 1.5; y < h + 3; y += 3) {
     const far = depth(y);
     const near = depth(y + 3);
     const distance = race.distance + (near + far) * 0.5;
     const alternating = Math.floor(distance / 9) % 2 === 0;
-    const asphalt = alternating ? '#3b323e' : '#372f3b';
+    const asphalt = alternating ? '#3b373e' : '#363239';
     const farPoint = project(far);
     const nearPoint = project(near);
-    const shoulder = alternating ? '#e3a67b' : '#975347';
+    const shoulder = alternating ? '#c7af92' : '#685d55';
     if (alternating) {
       p.polygon([0, farPoint.y, w, farPoint.y, w, nearPoint.y + 0.7, 0, nearPoint.y + 0.7], '#e6a37313');
     }
-    p.polygon(corners(far, near, -roadEdge - 0.78, roadEdge + 0.78), alternating ? '#8f524a' : '#854b48');
-    p.polygon(corners(far, near, -roadEdge - 0.35, roadEdge + 0.35), shoulder);
-    p.polygon(corners(far, near, -roadEdge, roadEdge), asphalt);
-    p.polygon(corners(far, near, -roadEdge + 0.08, -roadEdge + 0.14), '#c2a496');
-    p.polygon(corners(far, near, roadEdge - 0.14, roadEdge - 0.08), '#c2a496');
+    p.polygon(corners(farPoint, nearPoint, -roadEdge - 0.78, roadEdge + 0.78), alternating ? '#67574f' : '#574e49');
+    p.polygon(corners(farPoint, nearPoint, -roadEdge - 0.35, roadEdge + 0.35), shoulder);
+    p.polygon(corners(farPoint, nearPoint, -roadEdge, roadEdge), asphalt);
+    p.polygon(corners(farPoint, nearPoint, -roadEdge + 0.08, -roadEdge + 0.14), '#c2a496');
+    p.polygon(corners(farPoint, nearPoint, roadEdge - 0.14, roadEdge - 0.08), '#c2a496');
     if (distance % 16 < 6.7) {
-      p.polygon(corners(far, near, -0.072, 0.072), '#e8bb86');
+      p.polygon(corners(farPoint, nearPoint, -0.072, 0.072), '#e8bb86');
     }
   }
 
@@ -152,14 +160,31 @@ function road(p: Painter, race: Race, w: number, h: number, horizon: number, pro
       '#eda46c59', Math.max(0.4, length * 0.05));
   }
 
-  const finish = TRACK_LENGTH - race.distance + RIDER_DEPTH;
+  const finish = race.course.length - race.distance + RIDER_DEPTH;
   if (finish > depth(h + 4) && finish < 188) {
     const cell = roadEdge * 2 / 14;
+    const far = project(finish + 1.5);
+    const middle = project(finish + 0.75);
+    const near = project(finish);
     for (let i = 0; i < 14; i++) {
       const left = -roadEdge + i * cell;
-      p.polygon(corners(finish + 1.5, finish + 0.75, left, left + cell), i % 2 ? '#eee3cf' : '#262029');
-      p.polygon(corners(finish + 0.75, finish, left, left + cell), i % 2 ? '#262029' : '#eee3cf');
+      p.polygon(corners(far, middle, left, left + cell), i % 2 ? '#eee3cf' : '#262029');
+      p.polygon(corners(middle, near, left, left + cell), i % 2 ? '#262029' : '#eee3cf');
     }
+  }
+}
+
+function pine(p: Painter, x: number, y: number, unit: number, tint: number) {
+  const dark = tint > 0.35 ? '#293a33' : '#28343b';
+  p.ellipse(x + 0.68 * unit, y, unit, unit * 0.12, '#252a3580');
+  p.rect(x - unit * 0.055, y - unit * 2, unit * 0.11, unit * 2, '#51423f');
+  for (let i = 0; i < 4; i++) {
+    const top = y - unit * (3.1 - i * 0.51);
+    const span = unit * (0.37 + i * 0.15);
+    p.polygon([x, top, x + span, top + unit, x + span * 0.52, top + unit * 0.9,
+      x - span, top + unit * 1.06], dark);
+    p.polygon([x, top + unit * 0.11, x + span * 0.85, top + unit * 0.95,
+      x - unit * 0.08, top + unit * 0.7], tint > 0.35 ? '#4f6250' : '#485460');
   }
 }
 
@@ -184,7 +209,29 @@ function marker(p: Painter, x: number, y: number, unit: number, side: number) {
     x + unit * 0.04 * side, y - unit * 0.78, x + unit * 0.22 * side, y - unit * 0.87], '#603b40');
 }
 
-function bike(p: Painter, x: number, y: number, scale: number, color: string, lean: number, boost: boolean, bump = 0) {
+function fallenBike(p: Painter, x: number, y: number, scale: number, color: string, timer: number) {
+  const slide = clamp(timer / 2, 0, 1);
+  const ground = y + scale * (11 - slide * 6);
+  p.ellipse(x, ground, scale * 72, scale * 12, '#1c182582');
+  p.ellipse(x - scale * 51, ground - scale * 3, scale * 16, scale * 9, '#171923');
+  p.ellipse(x + scale * 15, ground - scale * 4, scale * 17, scale * 11, '#171923');
+  p.polygon([x - 57 * scale, ground - 8 * scale, x - 36 * scale, ground - 23 * scale,
+    x + 6 * scale, ground - 20 * scale, x + 20 * scale, ground - 7 * scale, x - 22 * scale, ground - 1 * scale], color);
+  p.line([x + 52 * scale, ground - 13 * scale, x + 39 * scale, ground - 4 * scale,
+    x + 24 * scale, ground - 7 * scale], '#242431', scale * 10);
+  p.ellipse(x + 58 * scale, ground - 14 * scale, 9 * scale, 7 * scale, color);
+  if (timer > 1.2) {
+    p.line([x - scale * 64, ground + scale * 6, x - scale * 93, ground + scale * 12], '#ffc075', scale * 2.3);
+    p.line([x - scale * 52, ground + scale * 11, x - scale * 75, ground + scale * 19], '#ff9777', scale * 1.4);
+  }
+}
+
+function bike(p: Painter, x: number, y: number, scale: number, color: string, lean: number, boost: boolean,
+  swing: Swing | null = null, down = 0) {
+  if (down > 0) {
+    fallenBike(p, x, y, scale, color, down);
+    return;
+  }
   const point = (u: number, v: number) => [x + (u - v * lean * 0.24) * scale, y + v * scale];
   const points = (coordinates: number[]) => {
     const output: number[] = [];
@@ -240,11 +287,24 @@ function bike(p: Painter, x: number, y: number, scale: number, color: string, le
   polygon([-9,-94, 1,-98, 9,-93, 6,-87, -7,-87], '#cecccb');
   polygon([-5,-93, 5,-94, 3,-90, -6,-90], '#3b3442');
 
-  if (bump > 0) {
-    const direction = lean > 0.12 ? 1 : -1;
-    const reach = 15 + Math.sin((bump / 0.29) * Math.PI) * 23;
-    line([direction * 32,-104, direction * (43 + reach),-100, direction * (46 + reach),-91], '#332b39', 11);
-    line([direction * 34,-105, direction * (42 + reach),-101], color, 3);
+  if (swing) {
+    const direction = swing.side;
+    const reach = 15 + Math.sin((swing.remaining / 0.32) * Math.PI) * 23;
+    if (swing.strike === 'kick') {
+      line([direction * 22,-64, direction * (34 + reach),-64, direction * (42 + reach),-70], '#332b39', 14);
+      line([direction * (36 + reach),-68, direction * (48 + reach),-73], '#80737b', 9);
+    } else {
+      line([direction * 32,-104, direction * (43 + reach),-100, direction * (46 + reach),-91], '#332b39', 11);
+      line([direction * 34,-105, direction * (42 + reach),-101], color, 3);
+      if (swing.strike === 'chain') {
+        line([direction * (45 + reach),-94, direction * (54 + reach),-102,
+          direction * (66 + reach),-103, direction * (73 + reach),-91], '#ddd0af', 2.9);
+      } else if (swing.strike === 'club' || swing.strike === 'pipe') {
+        line([direction * (43 + reach),-86, direction * (63 + reach),-116],
+          swing.strike === 'club' ? '#bd9468' : '#cdc6c7', 5);
+      }
+    }
+    line([-direction * 36,-102,-direction * 45,-96,-direction * 48,-101], '#332b39', 10);
   } else {
     line([-36,-102,-45,-96,-48,-101], '#332b39', 10);
     line([36,-102,45,-96,48,-101], '#332b39', 10);
@@ -269,6 +329,32 @@ function bike(p: Painter, x: number, y: number, scale: number, color: string, le
   p.line(points([-5,-42,5,-42]), '#38333d', scale);
 }
 
+function car(p: Painter, x: number, y: number, unit: number, paint: string, front: boolean, police = false, clock = 0) {
+  const shape = (points: number[], fill: string) => p.polygon(
+    points.map((coordinate, index) => index % 2 ? y + coordinate * unit : x + coordinate * unit),
+    fill,
+  );
+  p.ellipse(x, y, unit * 1.07, unit * 0.18, '#242131a6');
+  shape([-0.92,-0.5, 0.92,-0.5, 0.84,0.03, 0.54,0.03, 0.52,-0.11,
+    -0.52,-0.11, -0.54,0.03, -0.84,0.03], '#201e28');
+  shape([-0.98,-0.44, -0.98,-0.8, -0.63,-0.95, -0.43,-1.38, 0.47,-1.38,
+    0.68,-0.96, 0.98,-0.82, 0.98,-0.44, 0.85,-0.18, -0.86,-0.18], paint);
+  shape([-0.56,-0.95, -0.38,-1.3, 0.42,-1.3, 0.59,-0.95], '#343543');
+  shape([-0.51,-0.98, -0.38,-1.26, 0.01,-1.26, -0.19,-0.98], '#858998');
+  shape([-0.87,-0.49, 0.87,-0.49, 0.78,-0.26, -0.8,-0.26], '#493d46');
+  const lamps = front ? '#fff3b4' : '#ff644e';
+  p.rect(x - unit * 0.82, y - unit * 0.67, unit * 0.3, unit * 0.14, lamps);
+  p.rect(x + unit * 0.52, y - unit * 0.67, unit * 0.3, unit * 0.14, lamps);
+  p.rect(x - unit * 0.16, y - unit * 0.4, unit * 0.32, unit * 0.12, '#dccbb2');
+  if (police) {
+    const flash = Math.floor(clock * 8) % 2 === 0;
+    p.ellipse(x + (flash ? -0.31 : 0.31) * unit, y - unit * 1.49, unit * 0.55, unit * 0.28,
+      flash ? '#ff475b5e' : '#4c9eff64');
+    p.rect(x - unit * 0.46, y - unit * 1.56, unit * 0.43, unit * 0.16, flash ? '#ff6373' : '#953f54');
+    p.rect(x + unit * 0.03, y - unit * 1.56, unit * 0.43, unit * 0.16, flash ? '#315d9f' : '#62baff');
+  }
+}
+
 export function drawScene(p: Painter, race: Race, w: number, h: number, clock: number) {
   const hero = race.phase === 'ready';
   const unit = h / 560;
@@ -277,18 +363,25 @@ export function drawScene(p: Painter, race: Race, w: number, h: number, clock: n
   const center = w * (hero ? 0.59 : 0.5);
   const cameraLean = race.x * ROAD_HALF * 0.76;
   const shake = Math.sin(clock * 64) * race.shake * 5 * unit;
-  const heading = trackHeading(race.distance);
-  const position = trackCenter(race.distance);
+  const { course } = race;
+  const heading = trackHeading(race.distance, course);
+  const position = trackCenter(race.distance, course);
+  const elevation = trackElevation(race.distance, course);
+  const grade = trackGrade(race.distance, course);
   const project: Projection = (z) => {
     const scale = focal / z;
-    const bend = trackCenter(race.distance + z) - position - z * heading;
-    return { x: center + (bend - cameraLean) * scale + shake, y: horizon + scale * 3.4, scale };
+    const bend = trackCenter(race.distance + z, course) - position - z * heading;
+    const ahead = z - RIDER_DEPTH;
+    const elevationChange = trackElevation(race.distance + ahead, course) - elevation - ahead * grade;
+    const pitch = clamp(-elevationChange * scale, -h * 0.082, h * 0.13);
+    return { x: center + (bend - cameraLean) * scale + shake, y: horizon + scale * 3.4 + pitch, scale };
   };
 
-  landscape(p, w, h, horizon, heading * unit * 70 + race.x * unit * 13, clock);
+  landscape(p, w, h, horizon, heading * unit * 70 + race.x * unit * 13, clock, course.terrain);
   road(p, race, w, h, horizon, project);
 
   const objects: { z: number; draw: () => void }[] = [];
+  const plant = course.terrain === 'desert' ? cactus : pine;
   const firstSlot = Math.floor(race.distance / 18);
   for (let slot = firstSlot; slot < firstSlot + 18; slot++) {
     const z = slot * 18 + 13 + noise(slot + 61) * 4 - race.distance;
@@ -299,11 +392,11 @@ export function drawScene(p: Painter, race: Race, w: number, h: number, clock: n
     const x = at.x + side * (ROAD_HALF + spread) * at.scale;
     objects.push({ z, draw: () => {
       if (slot % 4 === 1) marker(p, x, at.y, at.scale * 1.2, side);
-      else cactus(p, x, at.y, at.scale * (0.62 + noise(slot) * 0.66), noise(slot + 83));
+      else plant(p, x, at.y, at.scale * (0.62 + noise(slot) * 0.66), noise(slot + 83));
     } });
     if (slot % 3 === 0) {
       const other = at.x - side * (ROAD_HALF + 2.8 + noise(slot) * 3) * at.scale;
-      objects.push({ z, draw: () => cactus(p, other, at.y, at.scale * 0.81, 0.19) });
+      objects.push({ z, draw: () => plant(p, other, at.y, at.scale * 0.81, 0.19) });
     }
   }
 
@@ -314,16 +407,56 @@ export function drawScene(p: Painter, race: Race, w: number, h: number, clock: n
     const scale = at.scale / 90;
     const x = at.x + rival.x * ROAD_HALF * at.scale;
     const lean = clamp(rival.stagger * 1.3 + Math.sin(clock * 1.3 + rival.lane * 8) * 0.07, -1, 1);
-    objects.push({ z, draw: () => bike(p, x, at.y, scale, rival.color, lean, false) });
+    objects.push({ z, draw: () => bike(p, x, at.y, scale, rival.color, lean, false, rival.swing, rival.down) });
+  }
+  for (const traffic of race.traffic) {
+    const z = traffic.distance - race.distance + RIDER_DEPTH;
+    if (z < 5.5 || z > 390) continue;
+    const at = project(z);
+    const x = at.x + traffic.x * ROAD_HALF * at.scale;
+    objects.push({ z, draw: () => car(p, x, at.y, at.scale, traffic.color, traffic.speed < 0) });
+  }
+  if (race.police) {
+    const z = race.police.distance - race.distance + RIDER_DEPTH + 7;
+    if (z >= 5.5) {
+      const at = project(z);
+      const x = at.x + race.police.x * ROAD_HALF * at.scale;
+      objects.push({ z, draw: () => car(p, x, at.y, at.scale, '#acaebb', false, true, clock) });
+    }
+  }
+  for (const hazard of race.hazards) {
+    const z = hazard.distance - race.distance + RIDER_DEPTH;
+    if (z < 6 || z > 220) continue;
+    const { x, y, scale } = project(z);
+    const cx = x + hazard.x * ROAD_HALF * scale;
+    objects.push({ z, draw: () => {
+      p.ellipse(cx, y, scale * 0.82, scale * 0.23, '#80736b');
+      p.polygon([cx - scale * 0.76, y, cx - scale * 0.54, y - scale * 0.16,
+        cx + scale * 0.46, y - scale * 0.17, cx + scale * 0.76, y + scale * 0.04,
+        cx + scale * 0.31, y + scale * 0.17, cx - scale * 0.54, y + scale * 0.18], '#211f28');
+    } });
+  }
+  for (const pickup of race.pickups) {
+    const z = pickup.distance - race.distance + RIDER_DEPTH;
+    if (pickup.taken || z < 6 || z > 200) continue;
+    const at = project(z);
+    const x = at.x + pickup.x * ROAD_HALF * at.scale;
+    const s = at.scale * 0.39;
+    const y = at.y - s * (1.8 + Math.sin(clock * 5) * 0.32);
+    objects.push({ z, draw: () => {
+      p.ellipse(x, at.y, s * 1.58, s * 0.26, '#e5a8676d');
+      p.polygon([x, y - s, x + s, y, x, y + s, x - s, y], '#ffd28d');
+      p.line([x - s * 0.42, y + s * 0.28, x + s * 0.39, y - s * 0.35], '#4b3440', Math.max(0.8, s * 0.24));
+    } });
   }
   objects.sort((a, b) => b.z - a.z);
   for (const object of objects) object.draw();
 
   const playerX = center + race.x * Math.min(w * 0.18, unit * 113) + shake * 1.35;
   const playerY = h * 0.929 + (race.phase === 'racing' ? Math.sin(clock * 22) * unit * 1.2 : 0);
-  bike(p, playerX, playerY, unit * (hero ? 1.34 : 1.14), '#fa6049', race.lean, race.boosting, race.bump);
+  bike(p, playerX, playerY, unit * (hero ? 1.34 : 1.14), race.bike.color, race.lean, race.boosting, race.swing, race.down);
 
-  const speedRatio = race.speed / TOP_SPEED;
+  const speedRatio = race.speed / race.bike.topSpeed;
   if (speedRatio > 0.74) {
     for (let i = 0; i < (race.boosting ? 27 : 11); i++) {
       const progress = (clock * (0.65 + noise(i + 50) * 0.8) + noise(i * 2 + 85)) % 1;
