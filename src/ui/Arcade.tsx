@@ -8,7 +8,7 @@ import { useEffect, useState } from 'react';
 import {
   Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useArcadeSession } from '../game/ArcadeSession';
 import SceneSurface from '../game/SceneSurface';
 import { BIKES, COURSES } from '../game/courses';
@@ -51,6 +51,7 @@ export default function Arcade({ raceScreen = false }: { raceScreen?: boolean })
   const focused = useIsFocused();
   const arenaID = raceScreen ? 'redline-race' : 'redline-menu';
   const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const [loaded, fontError] = useFonts({ BarlowCondensed_700Bold, BarlowCondensed_800ExtraBold_Italic, IBMPlexMono_500Medium });
   const [touch, setTouch] = useState(() => !web || (typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches));
   const [fullscreen, setFullscreen] = useState(false);
@@ -94,16 +95,21 @@ export default function Arcade({ raceScreen = false }: { raceScreen?: boolean })
     else await document.getElementById(arenaID)?.requestFullscreen();
   }
 
-  const shortTouch = touch && width > height && height < 480;
-  const compact = width < 620 || shortTouch;
-  const wide = width >= 920 && !shortTouch;
-  const gutter = compact ? 16 : 36;
-  const shellWidth = Math.min(1348, width - gutter * 2);
+  const availableWidth = width - insets.left - insets.right;
+  const availableHeight = height - insets.top - insets.bottom;
+  const shortTouch = touch && width > height && availableHeight < 480;
+  const shortMenu = shortTouch && !raceScreen;
+  const compact = availableWidth < 620 || shortTouch;
+  const wide = availableWidth >= 920 && !shortTouch;
+  const gutter = shortMenu ? 12 : compact ? 16 : 36;
+  const shellWidth = Math.max(0, Math.min(1348, availableWidth - gutter * 2));
   const stageWidth = shellWidth - (wide ? 266 : 0);
   const stageHeight = fullscreen
-    ? Math.min(height - 32, stageWidth / 1.48)
-    : shortTouch ? Math.max(190, height - 110)
+    ? Math.min(availableHeight - 32, stageWidth / 1.48)
+    : shortMenu ? Math.max(156, availableHeight - 60)
       : compact ? Math.max(330, stageWidth * 0.93) : Math.min(610, Math.max(400, stageWidth / 1.68));
+  const title = career.state === 'champion' ? 'SERIES\nWON'
+    : career.state === 'bankrupt' ? 'OUT OF\nCASH' : course.name.toUpperCase().replace(' ', '\n');
   const resultTitle = status.outcome === 'busted' ? 'BUSTED' : status.outcome === 'wrecked' ? 'BIKE WRECKED'
     : status.outcome === 'retired' ? 'RETIRED' : ordinal[status.place] + ' PLACE';
   const finishLabel = careerEnded ? 'Start new career' : statement?.qualified ? 'Next race' : 'Race again';
@@ -136,7 +142,7 @@ export default function Arcade({ raceScreen = false }: { raceScreen?: boolean })
   const content = (
         <View style={touchRace ? styles.fill : [styles.shell, { width: shellWidth }]}>
           {!touchRace && (
-          <View style={[styles.header, compact && styles.compactHeader]}>
+          <View style={[styles.header, compact && styles.compactHeader, shortMenu && styles.shortHeader]}>
             <View style={styles.brand}>
               <View style={styles.mark}>
                 <View style={styles.slash} />
@@ -163,21 +169,24 @@ export default function Arcade({ raceScreen = false }: { raceScreen?: boolean })
           </View>
           )}
 
-          <View nativeID={arenaID} style={touchRace ? styles.fill : [styles.arenaWrapper, fullscreen && styles.fullscreen]}>
+          <View nativeID={arenaID} style={touchRace ? styles.fill : [
+            styles.arenaWrapper, shortMenu && styles.shortArena, fullscreen && styles.fullscreen,
+          ]}>
             <View style={touchRace ? styles.fill : [styles.arena, { width: shellWidth }, wide && styles.wideArena]}>
               <View style={touchRace ? [styles.stage, styles.touchStage] : [styles.stage, { height: stageHeight }, wide && styles.wideStage]}>
                 <SceneSurface {...surface} />
 
                 {!raceScreen && !garage && (
                   <View style={[styles.hero, compact && styles.heroCompact]} pointerEvents="box-none">
-                    <View style={styles.eyebrow}>
+                    <View style={[styles.eyebrow, shortMenu && styles.shortEyebrow]}>
                       <View style={styles.eyebrowLine} />
                       <Text style={styles.eyebrowText}>{careerEnded ? 'CAREER RESULT' : 'ROUND ' + (career.round + 1) + ' / ' + COURSES.length}</Text>
                     </View>
                     <Text accessibilityRole="header" style={[styles.title, { fontSize: compact ? 56 : stageWidth < 690 ? 76 : 94,
-                      lineHeight: compact ? 47 : stageWidth < 690 ? 66 : 81 }]}>{career.state === 'champion' ? 'SERIES\nWON'
-                        : career.state === 'bankrupt' ? 'OUT OF\nCASH' : course.name.toUpperCase().replace(' ', '\n')}</Text>
-                    <Text style={styles.subtitle}>{careerEnded ? cashText(career.cash) + ' FINAL BALANCE'
+                      lineHeight: compact ? 47 : stageWidth < 690 ? 66 : 81 }, shortMenu && styles.shortTitle]}>
+                      {shortMenu ? title.replace('\n', ' ') : title}
+                    </Text>
+                    <Text style={[styles.subtitle, shortMenu && styles.shortSubtitle]}>{careerEnded ? cashText(career.cash) + ' FINAL BALANCE'
                       : course.region + ' · ' + cashText(career.cash) + ' · Top three advance'}</Text>
                     <View style={styles.heroActions}>
                       {careerEnded ? <Action label="Start new career" onPress={newRun} />
@@ -296,7 +305,7 @@ export default function Arcade({ raceScreen = false }: { raceScreen?: boolean })
                   </View>
                 )}
 
-                {!rotateRequired && garage && <Garage career={career} wide={(touchRace ? width : stageWidth) >= 520}
+                {!rotateRequired && garage && <Garage career={career} wide={(touchRace ? availableWidth : stageWidth) >= 520}
                   onEquip={buyOrEquip} onClose={() => setGarage(false)} />}
 
                 {fullscreen && (
@@ -321,7 +330,7 @@ export default function Arcade({ raceScreen = false }: { raceScreen?: boolean })
   return (
     <SafeAreaView style={styles.screen}>
       <StatusBar style="light" hidden={touchRace && !rotateRequired} />
-      {touchRace ? content : <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">{content}</ScrollView>}
+      {touchRace ? content : <ScrollView style={styles.fill} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">{content}</ScrollView>}
     </SafeAreaView>
   );
 }
@@ -334,6 +343,7 @@ const styles = StyleSheet.create({
   header: { minHeight: 83, borderBottomWidth: 1, borderBottomColor: color.divider, alignItems: 'center',
     flexDirection: 'row', justifyContent: 'space-between', gap: 10 },
   compactHeader: { minHeight: 65 },
+  shortHeader: { minHeight: 48 },
   brand: { flexDirection: 'row', alignItems: 'center', gap: 9 },
   mark: { width: 35, height: 28, flexDirection: 'row', alignItems: 'center', gap: 3, paddingLeft: 4 },
   slash: { backgroundColor: color.accent, height: 22, width: 7, transform: [{ skewX: '-24deg' }], borderRadius: 0.5 },
@@ -356,6 +366,7 @@ const styles = StyleSheet.create({
   bottomLeft: { left: 0, bottom: 0, borderLeftWidth: 1.3, borderBottomWidth: 1.3 },
   bottomRight: { right: 0, bottom: 0, borderRightWidth: 1.3, borderBottomWidth: 1.3 },
   arenaWrapper: { paddingTop: 23 },
+  shortArena: { paddingTop: 12 },
   fullscreen: { flex: 1, height: '100%', width: '100%', backgroundColor: color.background,
     paddingTop: 0, alignItems: 'center', justifyContent: 'center' },
   arena: { gap: 16 },
@@ -366,10 +377,13 @@ const styles = StyleSheet.create({
   hero: { flex: 1, alignItems: 'flex-start', justifyContent: 'center', paddingHorizontal: '6.4%', paddingBottom: 5 },
   heroCompact: { paddingHorizontal: 17 },
   eyebrow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 9 },
+  shortEyebrow: { marginBottom: 5 },
   eyebrowLine: { backgroundColor: '#fe9676', width: 19, height: 2 },
   eyebrowText: { color: '#ffc5a7', fontFamily: font.mono, fontSize: 10, letterSpacing: 2 },
   title: { fontFamily: font.display, color: '#fff1dc', paddingRight: 11, letterSpacing: 0.4, includeFontPadding: false },
+  shortTitle: { fontSize: 48, lineHeight: 46 },
   subtitle: { color: '#f2d9c8', fontSize: 13, marginTop: 15, marginBottom: 22 },
+  shortSubtitle: { marginTop: 6, marginBottom: 11 },
   heroActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 7 },
   action: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 22,
     height: 47, paddingHorizontal: 16, borderRadius: 5, backgroundColor: color.accent, borderWidth: 1, borderColor: '#ffa285' },
