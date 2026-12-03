@@ -124,14 +124,29 @@ function road(p: Painter, race: Race, w: number, h: number, horizon: number, pro
     b.x + right * b.scale, b.y + 0.7, b.x + left * b.scale, b.y + 0.7,
   ];
 
-  for (let y = horizon + 1.5; y < h + 3; y += 3) {
+  const strips: { far: ProjectedPoint; near: ProjectedPoint; distance: number }[] = [];
+  let crest = h + 10;
+  // Estimate which road strips are hidden behind a closer hill, then paint the visible strips back to front.
+  for (let y = h + 3; y > horizon + 1.5; y -= 3) {
     const far = depth(y);
     const near = depth(y + 3);
-    const distance = race.distance + (near + far) * 0.5;
-    const alternating = Math.floor(distance / 9) % 2 === 0;
-    const asphalt = alternating ? '#3b373e' : '#363239';
     const farPoint = project(far);
     const nearPoint = project(near);
+    if (farPoint.y >= crest || farPoint.y >= nearPoint.y) continue;
+    if (nearPoint.y > crest) {
+      const fraction = (nearPoint.y - crest) / (nearPoint.y - farPoint.y);
+      nearPoint.x += (farPoint.x - nearPoint.x) * fraction;
+      nearPoint.scale += (farPoint.scale - nearPoint.scale) * fraction;
+      nearPoint.y = crest;
+    }
+    strips.push({ far: farPoint, near: nearPoint, distance: race.distance + (near + far) * 0.5 });
+    crest = farPoint.y;
+  }
+
+  for (let i = strips.length - 1; i >= 0; i--) {
+    const { far: farPoint, near: nearPoint, distance } = strips[i];
+    const alternating = Math.floor(distance / 9) % 2 === 0;
+    const asphalt = alternating ? '#3b373e' : '#363239';
     const shoulder = alternating ? '#c7af92' : '#685d55';
     if (alternating) {
       p.polygon([0, farPoint.y, w, farPoint.y, w, nearPoint.y + 0.7, 0, nearPoint.y + 0.7], '#e6a37313');
