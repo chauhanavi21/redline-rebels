@@ -4,6 +4,8 @@ Redline Rebels is an original arcade motorcycle combat racer inspired by Road Ra
 
 ## Play on a PC
 
+[Play Redline Rebels in your browser](https://chauhanavi21.github.io/redline-rebels/)
+
 Use Node.js 22 LTS (22.13+) or 24 LTS (24.3+), then run these commands from this directory.
 
     npm ci
