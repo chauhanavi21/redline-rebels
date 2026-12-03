@@ -21,7 +21,7 @@ function isAttack(control: Control): control is Attack {
   return control === 'punch' || control === 'kick' || control === 'weapon';
 }
 
-export function useRace(course: Course, bike: Bike, onFinish: (status: RaceStatus) => void) {
+export function useRace(course: Course, bike: Bike, onFinish: (status: RaceStatus) => void, focused: boolean, canDrive: boolean) {
   const race = useRef(createRace('ready', course, bike));
   const frame = useRef<((clock: number) => void) | null>(null);
   const touch = useRef(emptyControls());
@@ -40,9 +40,9 @@ export function useRace(course: Course, bike: Bike, onFinish: (status: RaceStatu
     queuedAttacks.current.clear();
   }, []);
 
-  const reset = useCallback((phase: 'ready' | 'countdown') => {
+  const startNextRace = useCallback(() => {
     clear();
-    race.current = createRace(phase, course, bike);
+    race.current = createRace('countdown', course, bike);
     setStatus(readStatus(race.current));
   }, [bike, clear, course]);
 
@@ -78,20 +78,21 @@ export function useRace(course: Course, bike: Bike, onFinish: (status: RaceStatu
   }, []);
 
   useEffect(() => {
+    if (!focused) return;
     let animation: number;
     let last = 0;
     let lastPaint = 0;
     let lastStatus = 0;
 
     function animate(now: number) {
-      if (race.current.phase === 'ready' && (race.current.course !== course || race.current.bike !== bike)) {
-        race.current = createRace('ready', course, bike);
+      if (race.current.phase === 'ready' && (canDrive || race.current.course !== course || race.current.bike !== bike)) {
+        race.current = createRace(canDrive ? 'countdown' : 'ready', course, bike);
         setStatus(readStatus(race.current));
       }
       const current = race.current;
       const phase = current.phase;
       const active = phase === 'racing' || phase === 'countdown';
-      if (active) {
+      if (active && canDrive) {
         const input = { ...touch.current };
         for (const key of keys.current) input[keyBindings[key]] = true;
         for (const attack of queuedAttacks.current) input[attack] = true;
@@ -115,10 +116,14 @@ export function useRace(course: Course, bike: Bike, onFinish: (status: RaceStatu
       animation = requestAnimationFrame(animate);
     }
     animation = requestAnimationFrame(animate);
-    return () => cancelAnimationFrame(animation);
-  }, [bike, clear, course, onFinish]);
+    return () => {
+      cancelAnimationFrame(animation);
+      clear();
+    };
+  }, [bike, canDrive, clear, course, focused, onFinish]);
 
   useEffect(() => {
+    if (!focused || !canDrive) return;
     const appState = AppState.addEventListener('change', (state) => {
       if (state !== 'active') pause();
     });
@@ -153,7 +158,7 @@ export function useRace(course: Course, bike: Bike, onFinish: (status: RaceStatu
       window.removeEventListener('keyup', keyUp);
       window.removeEventListener('blur', pause);
     };
-  }, [pause, resume]);
+  }, [canDrive, focused, pause, resume]);
 
-  return { status, surface: { raceRef: race, registerFrame }, reset, pause, resume, retire, setControl };
+  return { status, surface: { raceRef: race, registerFrame }, startNextRace, pause, resume, retire, setControl };
 }

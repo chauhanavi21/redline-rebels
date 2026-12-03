@@ -27,7 +27,7 @@ export default function TouchControl({ label, caption, primary, setPressed }: To
       }}
       onLostPointerCapture={(event) => { if (event.pointerId === pointer.current) release(); }}
       style={{
-        touchAction: 'none', userSelect: 'none', padding: 0, minWidth: 42, height: 43,
+        touchAction: 'none', userSelect: 'none', padding: 0, minWidth: 48, height: 48,
         borderRadius: 6, border: '1px solid #e6c9ae80', fontSize: caption.length > 1 ? 10 : 18, fontWeight: 700,
         color: color.text, background: active ? '#d94530' : primary ? '#a83a2bea' : '#211b24e8',
       }}
