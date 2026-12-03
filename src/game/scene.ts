@@ -159,6 +159,11 @@ function road(p: Painter, race: Race, w: number, h: number, horizon: number, pro
     if (distance % 16 < 6.7) {
       p.polygon(corners(farPoint, nearPoint, -0.072, 0.072), '#e8bb86');
     }
+    if (distance % 18 < 6.7) {
+      const divider = roadEdge * 0.5;
+      p.polygon(corners(farPoint, nearPoint, -divider - 0.062, -divider + 0.062), '#c2b7a7');
+      p.polygon(corners(farPoint, nearPoint, divider - 0.062, divider + 0.062), '#c2b7a7');
+    }
   }
 
   for (let i = 42; i >= 0; i--) {
@@ -467,8 +472,9 @@ export function drawScene(p: Painter, race: Race, w: number, h: number, clock: n
   objects.sort((a, b) => b.z - a.z);
   for (const object of objects) object.draw();
 
-  const playerX = center + race.x * Math.min(w * 0.18, unit * 113) + shake * 1.35;
-  const playerY = h * 0.929 + (race.phase === 'racing' ? Math.sin(clock * 22) * unit * 1.2 : 0);
+  const rider = project(RIDER_DEPTH);
+  const playerX = rider.x + race.x * ROAD_HALF * rider.scale;
+  const playerY = rider.y - unit * 10 + (race.phase === 'racing' ? Math.sin(clock * 22) * unit * 1.2 : 0);
   bike(p, playerX, playerY, unit * (hero ? 1.34 : 1.14), race.bike.color, race.lean, race.boosting, race.swing, race.down);
 
   const speedRatio = race.speed / race.bike.topSpeed;

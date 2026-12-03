@@ -4,7 +4,7 @@ import { makeHazards, makePickups, makeTraffic, Pickup, RoadHazard, Traffic } fr
 
 export const TURBO_INCREMENT = 16;
 export const RIDER_COUNT = 8;
-export const ROAD_HALF = 5.2;
+export const ROAD_HALF = 7.8;
 
 export type Phase = 'ready' | 'countdown' | 'racing' | 'paused' | 'finished';
 export type Control = 'accelerate' | 'brake' | 'left' | 'right' | 'boost' | Attack;
@@ -198,9 +198,9 @@ function chargeAttack(race: Race, attack: Attack | undefined, steer: number) {
   let closest = Infinity;
   for (const rival of race.rivals) {
     const gap = rival.distance - race.distance;
-    const side = rival.x - race.x;
+    const side = (rival.x - race.x) * ROAD_HALF;
     if (rival.down > 0 || gap < -3.2 || gap > 5.7 || Math.abs(side) > reach || side * steer < 0) continue;
-    const separation = Math.abs(gap) + Math.abs(side) * 4;
+    const separation = Math.abs(gap) + Math.abs(side) * 0.77;
     if (separation < closest) {
       closest = separation;
       target = rival;
@@ -244,7 +244,7 @@ function moveRival(race: Race, rival: Rival, index: number, dt: number) {
   const weave = 0.19 * Math.sin(race.elapsed * (0.56 + index * 0.045) + index * 1.7);
   const speed = Math.min(rival.speed, race.elapsed * 17) + 2.6 * Math.sin(race.elapsed * 0.9 + index);
   const nearbyCar = race.traffic.find((car) =>
-    car.distance > rival.distance && car.distance - rival.distance < 40 && Math.abs(rival.x - car.x) < 0.4);
+    car.distance > rival.distance && car.distance - rival.distance < 40 && Math.abs(rival.x - car.x) * ROAD_HALF < 2.1);
   const lane = nearbyCar ? (nearbyCar.x > 0 ? -0.12 : 0.12) : rival.lane + weave;
   rival.stagger *= Math.max(0, 1 - dt * 2);
   rival.x = clamp(rival.x + (lane - rival.x + rival.stagger) * dt * 2.2, -1.22, 1.22);
@@ -254,21 +254,21 @@ function moveRival(race: Race, rival: Rival, index: number, dt: number) {
 function rivalContact(race: Race, rival: Rival, index: number) {
   if (race.down > 0 || race.grace > 0 || rival.down > 0 || race.elapsed < 2) return;
   const gap = rival.distance - race.distance;
-  const side = rival.x - race.x;
-  if (gap > -2.2 && gap < 3.5 && Math.abs(side) < 0.59 && rival.cooldown === 0 && !race.swing) {
+  const side = (rival.x - race.x) * ROAD_HALF;
+  if (gap > -2.2 && gap < 3.5 && Math.abs(side) < 3.05 && rival.cooldown === 0 && !race.swing) {
     const strike = (index + race.course.difficulty) % 3 === 0 ? 'kick' : 'punch';
     rival.swing = { strike, side: side > 0 ? -1 : 1, remaining: 0.32 };
     rival.cooldown = 2.8 - race.course.difficulty * 0.32;
     race.balance -= strike === 'kick' ? 58 : 37;
     race.speed *= 0.86;
-    race.x = clamp(race.x + (side > 0 ? -0.16 : 0.16), -1.44, 1.44);
+    race.x = clamp(race.x + (side > 0 ? -0.83 : 0.83) / ROAD_HALF, -1.44, 1.44);
     race.grace = 0.65;
     race.shake = 0.5;
     if (race.balance <= 0) crash(race, 16, 'RIVAL KNOCKDOWN');
     else announce(race, 'RIVAL ' + strikes[strike].label);
-  } else if (gap > -1.15 && gap < 2.9 && Math.abs(side) < 0.19 && race.shake === 0) {
+  } else if (gap > -1.15 && gap < 2.9 && Math.abs(side) < 0.99 && race.shake === 0) {
     race.speed *= 0.87;
-    race.x = clamp(race.x + (side < 0 ? 0.13 : -0.13), -1.44, 1.44);
+    race.x = clamp(race.x + (side < 0 ? 0.68 : -0.68) / ROAD_HALF, -1.44, 1.44);
     race.shake = 0.42;
   }
 }
@@ -282,7 +282,7 @@ function roadEncounters(race: Race, dt: number) {
   for (const car of race.traffic) {
     car.distance += car.speed * dt;
     if (race.down > 0 || race.grace > 0) continue;
-    if (Math.abs(car.x - race.x) < 0.29 && Math.abs(car.distance - race.distance) < 3.5) {
+    if (Math.abs(car.x - race.x) * ROAD_HALF < 1.51 && Math.abs(car.distance - race.distance) < 3.5) {
       crash(race, car.speed < 0 ? 29 : 20, 'TRAFFIC CRASH');
     }
   }
@@ -292,7 +292,7 @@ function roadEncounters(race: Race, dt: number) {
 
   if (race.down > 0 || race.grace > 0) return;
   for (const hazard of race.hazards) {
-    if (hazard.hit || Math.abs(hazard.distance - race.distance) > 2.6 || Math.abs(hazard.x - race.x) > 0.24) continue;
+    if (hazard.hit || Math.abs(hazard.distance - race.distance) > 2.6 || Math.abs(hazard.x - race.x) * ROAD_HALF > 1.25) continue;
     hazard.hit = true;
     if (race.speed >= 53) crash(race, 14, 'POTHOLE CRASH');
     else {
@@ -306,7 +306,7 @@ function roadEncounters(race: Race, dt: number) {
 
   if (race.down > 0) return;
   for (const pickup of race.pickups) {
-    if (pickup.taken || Math.abs(pickup.distance - race.distance) > 2.9 || Math.abs(pickup.x - race.x) > 0.27) continue;
+    if (pickup.taken || Math.abs(pickup.distance - race.distance) > 2.9 || Math.abs(pickup.x - race.x) * ROAD_HALF > 1.4) continue;
     pickup.taken = true;
     race.weapon = { kind: pickup.weapon, charges: 3 };
     announce(race, strikes[pickup.weapon].label + ' EQUIPPED');
@@ -367,7 +367,8 @@ export function advanceRace(race: Race, input: Controls, dt: number) {
     const steer = Number(input.right) - Number(input.left);
     const bend = trackHeading(race.distance + 18, race.course) - trackHeading(race.distance, race.course);
     const steeringSpeed = steer * (0.35 + 0.77 * Math.min(1.2, ratio)) * race.bike.handling;
-    race.x = clamp(race.x + (steeringSpeed - bend * ratio * 1.6) * dt, -1.44, 1.44);
+    const bendDrift = bend * ratio * (8.32 / ROAD_HALF);
+    race.x = clamp(race.x + (steeringSpeed - bendDrift) * dt, -1.44, 1.44);
     race.lean += (steer - race.lean) * Math.min(1, 9 * dt);
     race.boosting = input.boost && input.accelerate && !input.brake && race.boost > 0;
     const offRoad = Math.abs(race.x) > 1.03;
