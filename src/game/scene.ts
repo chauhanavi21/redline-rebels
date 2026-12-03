@@ -1,3 +1,4 @@
+import { strikes } from './combat';
 import { Course, trackCenter, trackElevation, trackGrade, trackHeading } from './courses';
 import { clamp, Race, ROAD_HALF, Swing } from './race';
 
@@ -240,6 +241,11 @@ function fallenBike(p: Painter, x: number, y: number, scale: number, color: stri
   p.line([x + 52 * scale, ground - 13 * scale, x + 39 * scale, ground - 4 * scale,
     x + 24 * scale, ground - 7 * scale], '#242431', scale * 10);
   p.ellipse(x + 58 * scale, ground - 14 * scale, 9 * scale, 7 * scale, color);
+  if (timer > 1.95) {
+    p.line([x - scale * 30, ground - scale * 8, x - scale * 53, ground - scale * 32], '#ffd498', scale * 2.2);
+    p.line([x - scale * 24, ground - scale * 6, x - scale * 22, ground - scale * 30], '#ffa366', scale * 2.5);
+    p.line([x - scale * 18, ground - scale * 5, x - scale * 4, ground - scale * 19], '#ffe4ba', scale * 2);
+  }
   if (timer > 1.2) {
     p.line([x - scale * 64, ground + scale * 6, x - scale * 93, ground + scale * 12], '#ffc075', scale * 2.3);
     p.line([x - scale * 52, ground + scale * 11, x - scale * 75, ground + scale * 19], '#ff9777', scale * 1.4);
@@ -309,19 +315,54 @@ function bike(p: Painter, x: number, y: number, scale: number, color: string, le
 
   if (swing) {
     const direction = swing.side;
-    const reach = 15 + Math.sin((swing.remaining / 0.32) * Math.PI) * 23;
+    const progress = 1 - swing.remaining / strikes[swing.strike].duration;
+    const extension = Math.sin(progress * Math.PI);
     if (swing.strike === 'kick') {
-      line([direction * 22,-64, direction * (34 + reach),-64, direction * (42 + reach),-70], '#332b39', 14);
-      line([direction * (36 + reach),-68, direction * (48 + reach),-73], '#80737b', 9);
+      const knee = direction * (34 + extension * 28);
+      const foot = direction * (43 + extension * 56);
+      const height = -57 - extension * 17;
+      if (extension > 0.3) {
+        line([knee, height + 15, foot + direction * 11, height + 8, foot + direction * 27, height - 10], '#ff74468c', 6);
+        line([foot - direction * 8, height + 10, foot + direction * 17, height + 4,
+          foot + direction * 24, height - 6], '#ffc18b', 2.8);
+      }
+      line([direction * 22, -66, knee, height + 4, foot - direction * 8, height], '#221e2b', 19);
+      line([direction * 24, -69, knee, height, foot - direction * 8, height - 3], '#635363', 11);
+      polygon([foot - direction * 10, height - 9, foot + direction * 9, height - 11,
+        foot + direction * 14, height - 7, foot + direction * 12, height + 2,
+        foot - direction * 10, height + 5], '#211d28');
+      line([foot - direction * 8, height - 7, foot + direction * 10, height - 8], '#d0ac98', 2.4);
+      line([direction * 36,-102,direction * 45,-96,direction * 48,-101], '#332b39', 10);
     } else {
-      line([direction * 32,-104, direction * (43 + reach),-100, direction * (46 + reach),-91], '#332b39', 11);
-      line([direction * 34,-105, direction * (42 + reach),-101], color, 3);
+      const hand = direction * (50 + extension * 32);
+      const handY = -110 + progress * 21;
+      line([direction * 32,-104, direction * 49,-100, hand,handY], '#332b39', 11);
+      line([direction * 34,-105, direction * 46,-101], color, 3);
+      ellipse(hand, handY, 5, 5, '#5d4b58');
       if (swing.strike === 'chain') {
-        line([direction * (45 + reach),-94, direction * (54 + reach),-102,
-          direction * (66 + reach),-103, direction * (73 + reach),-91], '#ddd0af', 2.9);
+        const links = Array.from({ length: 11 }, (_, index) => {
+          const fraction = index / 10;
+          return [
+            hand + direction * fraction * (25 + extension * 90),
+            handY - Math.sin(fraction * Math.PI) * 21
+              + fraction * Math.sin(progress * Math.PI * 2 - fraction * 2) * 32,
+          ];
+        });
+        line(links.flat(), '#283248', 6);
+        for (const [index, [linkX, linkY]] of links.entries()) {
+          ellipse(linkX, linkY, index % 2 ? 2.6 : 4.8, 3.3, '#b9d4e4');
+          if (index % 2 === 0) ellipse(linkX, linkY, 2.6, 1.4, '#44556a');
+        }
+        const [tipX, tipY] = links[links.length - 1];
+        line([tipX, tipY - 9, tipX + direction * 6, tipY, tipX, tipY + 9], '#a9eff5c4', 2.3);
       } else if (swing.strike === 'club' || swing.strike === 'pipe') {
-        line([direction * (43 + reach),-86, direction * (63 + reach),-116],
-          swing.strike === 'club' ? '#bd9468' : '#cdc6c7', 5);
+        const club = swing.strike === 'club';
+        const tipX = hand + direction * (28 + extension * 17);
+        const tipY = handY - 35 + progress * 53;
+        line([tipX - direction * 9, tipY - 20, tipX, tipY, tipX - direction * 3, tipY + 16], '#f7be7c82', 4.5);
+        line([hand - direction * 9, handY + 5, tipX, tipY], '#25232f', 10);
+        line([hand, handY, tipX, tipY], club ? '#bd9468' : '#c1bdc6', club ? 6.8 : 5);
+        ellipse(tipX, tipY, 4.8, 3.6, club ? '#e9bf91' : '#f3e8d9');
       }
     }
     line([-direction * 36,-102,-direction * 45,-96,-direction * 48,-101], '#332b39', 10);
@@ -444,18 +485,6 @@ export function drawScene(p: Painter, race: Race, w: number, h: number, clock: n
       objects.push({ z, draw: () => car(p, x, at.y, at.scale, '#acaebb', false, true, clock) });
     }
   }
-  for (const hazard of race.hazards) {
-    const z = hazard.distance - race.distance + RIDER_DEPTH;
-    if (z < 6 || z > 220) continue;
-    const { x, y, scale } = project(z);
-    const cx = x + hazard.x * ROAD_HALF * scale;
-    objects.push({ z, draw: () => {
-      p.ellipse(cx, y, scale * 0.82, scale * 0.23, '#80736b');
-      p.polygon([cx - scale * 0.76, y, cx - scale * 0.54, y - scale * 0.16,
-        cx + scale * 0.46, y - scale * 0.17, cx + scale * 0.76, y + scale * 0.04,
-        cx + scale * 0.31, y + scale * 0.17, cx - scale * 0.54, y + scale * 0.18], '#211f28');
-    } });
-  }
   for (const pickup of race.pickups) {
     const z = pickup.distance - race.distance + RIDER_DEPTH;
     if (pickup.taken || z < 6 || z > 200) continue;
@@ -464,9 +493,17 @@ export function drawScene(p: Painter, race: Race, w: number, h: number, clock: n
     const s = at.scale * 0.39;
     const y = at.y - s * (1.8 + Math.sin(clock * 5) * 0.32);
     objects.push({ z, draw: () => {
+      const chain = pickup.weapon === 'chain';
       p.ellipse(x, at.y, s * 1.58, s * 0.26, '#e5a8676d');
-      p.polygon([x, y - s, x + s, y, x, y + s, x - s, y], '#ffd28d');
-      p.line([x - s * 0.42, y + s * 0.28, x + s * 0.39, y - s * 0.35], '#4b3440', Math.max(0.8, s * 0.24));
+      p.polygon([x, y - s, x + s, y, x, y + s, x - s, y], chain ? '#b9e8f0' : '#ffd28d');
+      if (chain) {
+        p.ellipse(x - s * 0.21, y + s * 0.14, s * 0.32, s * 0.23, '#394a62');
+        p.ellipse(x + s * 0.21, y - s * 0.14, s * 0.32, s * 0.23, '#394a62');
+        p.ellipse(x - s * 0.21, y + s * 0.14, s * 0.18, s * 0.09, '#b9e8f0');
+        p.ellipse(x + s * 0.21, y - s * 0.14, s * 0.18, s * 0.09, '#b9e8f0');
+      } else {
+        p.line([x - s * 0.42, y + s * 0.28, x + s * 0.39, y - s * 0.35], '#4b3440', Math.max(0.8, s * 0.24));
+      }
     } });
   }
   objects.sort((a, b) => b.z - a.z);

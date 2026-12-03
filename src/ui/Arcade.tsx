@@ -126,8 +126,8 @@ export default function Arcade({ raceScreen = false }: { raceScreen?: boolean })
     else router.replace('/');
   }
 
-  const control = (type: Control, label: string, caption: string, primary = false) => (
-    <TouchControl label={label} caption={caption} primary={primary} setPressed={(pressed) => setControl(type, pressed)} />
+  const control = (type: Control, label: string, caption: string, appearance?: { primary?: boolean; accent?: string }) => (
+    <TouchControl label={label} caption={caption} {...appearance} setPressed={(pressed) => setControl(type, pressed)} />
   );
 
   if ((!loaded && !fontError) || !ready) return <View style={styles.screen} />;
@@ -247,8 +247,10 @@ export default function Arcade({ raceScreen = false }: { raceScreen?: boolean })
                       <View style={styles.touchPad} pointerEvents="box-none">
                         <View style={[styles.touchGroup, styles.touchCombat]}>
                           {control('punch', 'Punch', 'HIT')}
-                          {control('kick', 'Kick', 'KICK')}
-                          {control('weapon', 'Use weapon', status.weapon?.kind.toUpperCase() ?? 'WEAPON')}
+                          {control('kick', 'Kick', 'KICK', { accent: '#ff856e' })}
+                          {control('weapon', 'Use weapon', status.weapon
+                            ? status.weapon.kind.toUpperCase() + ' ×' + status.weapon.charges : 'WEAPON', { accent: '#e7ae66' })}
+                          {control('chain', 'Use chain', status.chainCharges ? 'CHAIN ×' + status.chainCharges : 'CHAIN', { accent: '#8ad5df' })}
                         </View>
                         <View style={styles.touchSteering} pointerEvents="box-none">
                           <View style={styles.touchGroup}>
@@ -258,7 +260,7 @@ export default function Arcade({ raceScreen = false }: { raceScreen?: boolean })
                           <View style={styles.touchGroup}>
                             {control('boost', 'Turbo boost', 'TURBO')}
                             {control('brake', 'Brake', '↓')}
-                            {control('accelerate', 'Accelerate', '↑', true)}
+                            {control('accelerate', 'Accelerate', '↑', { primary: true })}
                           </View>
                         </View>
                       </View>

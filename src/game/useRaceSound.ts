@@ -7,7 +7,7 @@ export function useRaceSound(enabled: boolean, { phase, countdown, kmh, notice }
   const players = useRef<{ engine: AudioPlayer; signal: AudioPlayer } | null>(null);
   const running = enabled && phase === 'racing';
   const cue = enabled && (phase === 'countdown' ? countdown : notice === 'GO!' ? 4
-    : notice === 'KNOCKDOWN' || notice.includes('CRASH') ? 5 : notice === 'POLICE PURSUIT' ? 6 : 0);
+    : notice.endsWith('KNOCKDOWN') || notice.includes('CRASH') ? 5 : notice === 'POLICE PURSUIT' ? 6 : 0);
 
   useEffect(() => {
     const engine = createAudioPlayer(require('../../assets/engine.wav'));
