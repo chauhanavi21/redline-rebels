@@ -8,11 +8,9 @@ export type Traffic = {
   color: string;
 };
 
-export type RoadHazard = { distance: number; x: number; hit: boolean };
 export type Pickup = { distance: number; x: number; weapon: Weapon; taken: boolean };
 
 const carColors = ['#e8dfbd', '#8fabc3', '#bc5d52', '#a39aa9', '#d0a867'];
-const hazardLanes = [0.08, -0.71, 0.68, -0.26, 0.42, -0.49];
 const pickupLanes = [0.28, -0.28, 0.59, -0.56];
 
 export function makeTraffic(index: number, origin: number, course: Course): Traffic {
@@ -24,15 +22,6 @@ export function makeTraffic(index: number, origin: number, course: Course): Traf
     speed,
     color: carColors[index % carColors.length],
   };
-}
-
-export function makeHazards(course: Course): RoadHazard[] {
-  const spacing = 297 - course.difficulty * 39;
-  return Array.from({ length: Math.floor((course.length - 350) / spacing) + 1 }, (_, index) => ({
-    distance: 360 + index * spacing,
-    x: hazardLanes[(index + course.difficulty) % hazardLanes.length],
-    hit: false,
-  }));
 }
 
 export function makePickups(course: Course): Pickup[] {

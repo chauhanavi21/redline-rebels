@@ -17,7 +17,8 @@ const bindings = [
   { label: 'Turbo', keys: ['SHIFT'] },
   { label: 'Punch', keys: ['SPACE'] },
   { label: 'Kick', keys: ['X'] },
-  { label: 'Use weapon', keys: ['C'] },
+  { label: 'Use club or pipe', keys: ['C'] },
+  { label: 'Use chain', keys: ['V'] },
   { label: 'Pause', keys: ['ESC'] },
 ];
 
@@ -100,8 +101,14 @@ export function RaceSidebar({ status, touch, wide }: { status: RaceStatus; touch
           <View style={[styles.barLabels, styles.inventory]}>
             <Text style={styles.label}>WEAPON</Text>
             <Text style={styles.weapon} accessibilityLabel={status.weapon
-              ? status.weapon.kind + ', ' + status.weapon.charges + ' uses' : 'Unarmed'}>
-              {status.weapon ? status.weapon.kind.toUpperCase() + ' ×' + status.weapon.charges : 'UNARMED'}
+              ? status.weapon.kind + ', ' + status.weapon.charges + ' uses' : 'Club or pipe slot empty'}>
+              {status.weapon ? status.weapon.kind.toUpperCase() + ' ×' + status.weapon.charges : 'EMPTY'}
+            </Text>
+          </View>
+          <View style={styles.barLabels}>
+            <Text style={styles.label}>CHAIN</Text>
+            <Text style={styles.chain} accessibilityLabel={'Chain, ' + status.chainCharges + ' uses'}>
+              {status.chainCharges ? '×' + status.chainCharges : 'EMPTY'}
             </Text>
           </View>
         </View>
@@ -157,6 +164,7 @@ const styles = StyleSheet.create({
   conditionLow: { backgroundColor: color.accent },
   inventory: { marginTop: 3 },
   weapon: { color: '#f0c490', fontFamily: font.mono, fontSize: 10 },
+  chain: { color: '#a0e1e8', fontFamily: font.mono, fontSize: 10 },
   meter: { flexDirection: 'row', gap: 3 },
   barSlot: { flex: 1, height: 5, backgroundColor: '#3d302c', overflow: 'hidden', transform: [{ skewX: '-13deg' }] },
   barFill: { height: '100%', backgroundColor: color.accent },

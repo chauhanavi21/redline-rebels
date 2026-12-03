@@ -1,9 +1,15 @@
 import { useRef, useState } from 'react';
 import { color } from './theme';
 
-export type TouchControlProps = { label: string; caption: string; primary?: boolean; setPressed: (pressed: boolean) => void };
+export type TouchControlProps = {
+  label: string;
+  caption: string;
+  primary?: boolean;
+  accent?: string;
+  setPressed: (pressed: boolean) => void;
+};
 
-export default function TouchControl({ label, caption, primary, setPressed }: TouchControlProps) {
+export default function TouchControl({ label, caption, primary, accent, setPressed }: TouchControlProps) {
   const pointer = useRef<number | null>(null);
   const [active, setActive] = useState(false);
 
@@ -27,8 +33,8 @@ export default function TouchControl({ label, caption, primary, setPressed }: To
       }}
       onLostPointerCapture={(event) => { if (event.pointerId === pointer.current) release(); }}
       style={{
-        touchAction: 'none', userSelect: 'none', padding: 0, minWidth: 48, height: 48,
-        borderRadius: 6, border: '1px solid #e6c9ae80', fontSize: caption.length > 1 ? 10 : 18, fontWeight: 700,
+        touchAction: 'none', userSelect: 'none', padding: '0 5px', minWidth: 48, height: 48,
+        borderRadius: 6, border: '1px solid ' + (accent ?? '#e6c9ae80'), fontSize: caption.length > 1 ? 10 : 18, fontWeight: 700,
         color: color.text, background: active ? '#d94530' : primary ? '#a83a2bea' : '#211b24e8',
       }}
     >{caption}</button>

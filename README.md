@@ -1,6 +1,6 @@
 # Redline Rebels
 
-Redline Rebels is an original arcade motorcycle combat racer inspired by Road Rash. Race seven computer-controlled riders across Dustline Pass, Timber Run, and Summit Cut. Watch for oncoming and slower traffic, potholes, hill crests, and police cruisers that can arrest you after a crash.
+Redline Rebels is an original arcade motorcycle combat racer inspired by Road Rash. Race seven computer-controlled riders across Dustline Pass, Timber Run, and Summit Cut. Watch for oncoming and slower traffic, hill crests, and police cruisers that can arrest you after a crash.
 
 ## Play on a PC
 
@@ -21,12 +21,13 @@ Open the local URL Expo prints in a desktop browser and choose **Start race**.
 | Turbo | Hold Shift while accelerating |
 | Punch | Space |
 | Kick | X |
-| Use equipped weapon | C |
+| Swing a club or pipe | C |
+| Lash the chain | V |
 | Pause or resume | Esc or P |
 
-Attack when a rival is alongside your bike. The gold markers on the road equip a club, pipe, or chain with three uses. Knockdowns earn back some turbo charge. Four marked lanes leave room to pass traffic and rivals.
+Kick when a rival is lined up beside you. A kick sweeps across the road and knocks the nearest aligned rider away. Gold pickups equip a short-range club or pipe. Blue pickups equip a longer-range chain that pulls and slows rivals. The two pickup slots each hold three uses. Knockdowns earn back some turbo charge. Four marked lanes leave room to pass traffic and rivals.
 
-On a phone, **Start race** opens a separate landscape screen. Turn your phone sideways if your browser asks. Punch, kick, weapon, and steering controls sit on the left. Turbo, brake, and throttle sit on the right.
+On a phone, **Start race** opens a separate landscape screen. Turn your phone sideways if your browser asks. Punch, kick, weapon, chain, and steering controls sit on the left. Turbo, brake, and throttle sit on the right.
 
 ## Career and garage
 

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
-import type { Attack } from './combat';
+import { attacks } from './combat';
 import type { Bike, Course } from './courses';
 import { advanceRace, Control, createRace, emptyControls, Race, RaceStatus, readStatus, retireRace } from './race';
 
@@ -14,19 +14,17 @@ const keyBindings: Record<string, Control> = {
   ArrowDown: 'brake', KeyS: 'brake',
   ArrowLeft: 'left', KeyA: 'left',
   ArrowRight: 'right', KeyD: 'right',
-  ShiftLeft: 'boost', ShiftRight: 'boost', Space: 'punch', KeyX: 'kick', KeyC: 'weapon',
+  ShiftLeft: 'boost', ShiftRight: 'boost', Space: 'punch', KeyX: 'kick', KeyC: 'weapon', KeyV: 'chain',
 };
 
-function isAttack(control: Control): control is Attack {
-  return control === 'punch' || control === 'kick' || control === 'weapon';
-}
+const attackControls = new Set<Control>(attacks);
 
 export function useRace(course: Course, bike: Bike, onFinish: (status: RaceStatus) => void, focused: boolean, canDrive: boolean) {
   const race = useRef(createRace('ready', course, bike));
   const frame = useRef<((clock: number) => void) | null>(null);
   const touch = useRef(emptyControls());
   const keys = useRef(new Set<string>());
-  const queuedAttacks = useRef(new Set<Attack>());
+  const queuedAttacks = useRef(new Set<Control>());
   const [status, setStatus] = useState(() => readStatus(createRace('ready', course, bike)));
 
   const registerFrame = useCallback((render: (clock: number) => void) => {
@@ -72,7 +70,7 @@ export function useRace(course: Course, bike: Bike, onFinish: (status: RaceStatu
   }, [onFinish]);
 
   const setControl = useCallback((control: Control, isDown: boolean) => {
-    if (isAttack(control)) {
+    if (attackControls.has(control)) {
       if (isDown) queuedAttacks.current.add(control);
     } else touch.current[control] = isDown;
   }, []);
@@ -140,7 +138,7 @@ export function useRace(course: Course, bike: Bike, onFinish: (status: RaceStatu
       const control = keyBindings[event.code];
       if (!active || !control || event.metaKey || event.ctrlKey || event.altKey) return;
       event.preventDefault();
-      if (isAttack(control)) {
+      if (attackControls.has(control)) {
         if (!event.repeat) queuedAttacks.current.add(control);
       } else keys.current.add(event.code);
     }
