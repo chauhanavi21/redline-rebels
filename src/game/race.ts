@@ -50,8 +50,8 @@ export type Race = {
   down: number;
   crashes: number;
   knockdowns: number;
-  weapon: { kind: HandWeapon; charges: number } | null;
-  chainCharges: number;
+  weapon: HandWeapon | null;
+  chainEquipped: boolean;
   outcome: Outcome | null;
   rivals: Rival[];
   pickups: Pickup[];
@@ -64,7 +64,7 @@ export type Race = {
 export type RaceStatus = Pick<
   Race,
   'phase' | 'course' | 'bike' | 'countdown' | 'distance' | 'place' | 'boost' | 'boosting' | 'throttle' | 'elapsed' | 'notice'
-  | 'condition' | 'crashes' | 'knockdowns' | 'weapon' | 'chainCharges' | 'outcome'
+  | 'condition' | 'crashes' | 'knockdowns' | 'weapon' | 'chainEquipped' | 'outcome'
 > & { kmh: number; police: 'pursuit' | 'nearby' | null };
 
 const grid = [
@@ -113,7 +113,7 @@ export function createRace(phase: 'ready' | 'countdown' = 'ready', course: Cours
     crashes: 0,
     knockdowns: 0,
     weapon: null,
-    chainCharges: 0,
+    chainEquipped: false,
     outcome: null,
     rivals: grid.map((rival, index) => ({
       ...rival,
@@ -151,7 +151,7 @@ export function readStatus(race: Race): RaceStatus {
     crashes: race.crashes,
     knockdowns: race.knockdowns,
     weapon: race.weapon,
-    chainCharges: race.chainCharges,
+    chainEquipped: race.chainEquipped,
     outcome: race.outcome,
     police: !race.police ? null : race.distance - race.police.distance < 35 ? 'nearby' : 'pursuit',
   };
@@ -195,8 +195,8 @@ function tickSwing(swing: Swing | null, dt: number) {
 
 function chargeAttack(race: Race, attack: Attack | undefined, steer: number) {
   if (!attack || race.cooldown > 0 || race.speed < 6) return;
-  const strike = attack === 'weapon' ? race.weapon?.kind : attack;
-  if (!strike || (strike === 'chain' && !race.chainCharges)) {
+  const strike = attack === 'weapon' ? race.weapon : attack;
+  if (!strike || (strike === 'chain' && !race.chainEquipped)) {
     announce(race, strike === 'chain' ? 'PICK UP A CHAIN' : 'PICK UP A CLUB OR PIPE');
     return;
   }
@@ -218,10 +218,6 @@ function chargeAttack(race: Race, attack: Attack | undefined, steer: number) {
   const side = (target ? target.x < race.x : steer < 0) ? -1 : 1;
   race.swing = { strike, side, remaining: duration };
   race.cooldown = recovery;
-  if (attack === 'weapon' && race.weapon) {
-    race.weapon = race.weapon.charges > 1 ? { ...race.weapon, charges: race.weapon.charges - 1 } : null;
-  }
-  if (attack === 'chain') race.chainCharges -= 1;
   if (!target) return;
   target.balance -= power;
   target.stagger = side * stagger;
@@ -304,8 +300,8 @@ function roadEncounters(race: Race, dt: number) {
   for (const pickup of race.pickups) {
     if (pickup.taken || Math.abs(pickup.distance - race.distance) > 2.9 || Math.abs(pickup.x - race.x) * ROAD_HALF > 1.4) continue;
     pickup.taken = true;
-    if (pickup.weapon === 'chain') race.chainCharges = 3;
-    else race.weapon = { kind: pickup.weapon, charges: 3 };
+    if (pickup.weapon === 'chain') race.chainEquipped = true;
+    else race.weapon = pickup.weapon;
     announce(race, strikes[pickup.weapon].label + ' EQUIPPED');
     break;
   }

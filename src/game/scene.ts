@@ -252,8 +252,15 @@ function fallenBike(p: Painter, x: number, y: number, scale: number, color: stri
   }
 }
 
+type RiderPose = {
+  swing?: Swing | null;
+  down?: number;
+  weapon?: Race['weapon'];
+  chainEquipped?: boolean;
+};
+
 function bike(p: Painter, x: number, y: number, scale: number, color: string, lean: number, boost: boolean,
-  swing: Swing | null = null, down = 0) {
+  { swing = null, down = 0, weapon, chainEquipped }: RiderPose = {}) {
   if (down > 0) {
     fallenBike(p, x, y, scale, color, down);
     return;
@@ -290,6 +297,24 @@ function bike(p: Painter, x: number, y: number, scale: number, color: string, le
     polygon([26,-27, 34,-27, 33,1, 30,13, 26,4], '#f38e4da0');
     polygon([-31,-26, -28,-26, -29,4], '#ffedac');
     polygon([28,-26, 31,-26, 29,4], '#ffedac');
+  }
+
+  if (weapon && swing?.strike !== weapon) {
+    const club = weapon === 'club';
+    line([36,-42, 49,-86], '#211c27', 9);
+    line([37,-43, 49,-86], club ? '#a97957' : '#aeb6c3', club ? 6 : 4.5);
+    ellipse(49, -86, 3.6, 3, club ? '#ebc294' : '#dee8e8');
+    line([37,-56, 43,-55], '#3e3542', 3);
+  }
+  if (chainEquipped && swing?.strike !== 'chain') {
+    ellipse(-42, -56, 9, 11, '#262937');
+    for (let index = 0; index < 7; index += 1) {
+      const angle = index * Math.PI * 2 / 7;
+      const linkX = -42 + Math.cos(angle) * 7;
+      const linkY = -56 + Math.sin(angle) * 9;
+      ellipse(linkX, linkY, 3.4, 2.6, '#a4c4d4');
+      ellipse(linkX, linkY, 1.75, 1.2, '#526075');
+    }
   }
 
   polygon([-43,-91, -37,-96, -30,-87, -33,-74, -29,-62, -37,-58, -46,-72], '#24232d');
@@ -468,7 +493,7 @@ export function drawScene(p: Painter, race: Race, w: number, h: number, clock: n
     const scale = at.scale / 90;
     const x = at.x + rival.x * ROAD_HALF * at.scale;
     const lean = clamp(rival.stagger * 1.3 + Math.sin(clock * 1.3 + rival.lane * 8) * 0.07, -1, 1);
-    objects.push({ z, draw: () => bike(p, x, at.y, scale, rival.color, lean, false, rival.swing, rival.down) });
+    objects.push({ z, draw: () => bike(p, x, at.y, scale, rival.color, lean, false, rival) });
   }
   for (const traffic of race.traffic) {
     const z = traffic.distance - race.distance + RIDER_DEPTH;
@@ -512,7 +537,7 @@ export function drawScene(p: Painter, race: Race, w: number, h: number, clock: n
   const rider = project(RIDER_DEPTH);
   const playerX = rider.x + race.x * ROAD_HALF * rider.scale;
   const playerY = rider.y - unit * 10 + (race.phase === 'racing' ? Math.sin(clock * 22) * unit * 1.2 : 0);
-  bike(p, playerX, playerY, unit * (hero ? 1.34 : 1.14), race.bike.color, race.lean, race.boosting, race.swing, race.down);
+  bike(p, playerX, playerY, unit * (hero ? 1.34 : 1.14), race.bike.color, race.lean, race.boosting, race);
 
   const speedRatio = race.speed / race.bike.topSpeed;
   if (speedRatio > 0.74) {

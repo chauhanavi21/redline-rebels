@@ -101,14 +101,14 @@ export function RaceSidebar({ status, touch, wide }: { status: RaceStatus; touch
           <View style={[styles.barLabels, styles.inventory]}>
             <Text style={styles.label}>WEAPON</Text>
             <Text style={styles.weapon} accessibilityLabel={status.weapon
-              ? status.weapon.kind + ', ' + status.weapon.charges + ' uses' : 'Club or pipe slot empty'}>
-              {status.weapon ? status.weapon.kind.toUpperCase() + ' ×' + status.weapon.charges : 'EMPTY'}
+              ? status.weapon + ' equipped' : 'Club or pipe slot empty'}>
+              {status.weapon?.toUpperCase() ?? 'EMPTY'}
             </Text>
           </View>
           <View style={styles.barLabels}>
             <Text style={styles.label}>CHAIN</Text>
-            <Text style={styles.chain} accessibilityLabel={'Chain, ' + status.chainCharges + ' uses'}>
-              {status.chainCharges ? '×' + status.chainCharges : 'EMPTY'}
+            <Text style={styles.chain} accessibilityLabel={status.chainEquipped ? 'Chain equipped' : 'Chain slot empty'}>
+              {status.chainEquipped ? 'EQUIPPED' : 'EMPTY'}
             </Text>
           </View>
         </View>
