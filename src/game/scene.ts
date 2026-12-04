@@ -1,6 +1,6 @@
 import { strikes } from './combat';
 import { Course, trackCenter, trackElevation, trackGrade, trackHeading } from './courses';
-import { clamp, Race, ROAD_HALF, Swing } from './race';
+import { clamp, PLAYER_DOWN_DURATION, Race, RIVAL_DOWN_DURATION, ROAD_HALF, Swing } from './race';
 
 export type Gradient = {
   from: [number, number];
@@ -230,42 +230,67 @@ function marker(p: Painter, x: number, y: number, unit: number, side: number) {
     x + unit * 0.04 * side, y - unit * 0.78, x + unit * 0.22 * side, y - unit * 0.87], '#603b40');
 }
 
-function fallenBike(p: Painter, x: number, y: number, scale: number, color: string, timer: number) {
-  const slide = clamp(timer / 2, 0, 1);
-  const ground = y + scale * (11 - slide * 6);
+function smoothstep(value: number) {
+  const t = clamp(value, 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
+function fallenBike(p: Painter, x: number, y: number, scale: number, color: string, elapsed: number, side: number) {
+  const slide = smoothstep((elapsed - 0.23) / 0.6);
+  const localX = (offset: number) => x + offset * scale * side;
+  const ground = y + scale * (5 + slide * 6);
+  const separation = slide * 31;
+  const bounce = Math.sin(Math.PI * slide) * 8 * scale;
   p.ellipse(x, ground, scale * 72, scale * 12, '#1c182582');
-  p.ellipse(x - scale * 51, ground - scale * 3, scale * 16, scale * 9, '#171923');
-  p.ellipse(x + scale * 15, ground - scale * 4, scale * 17, scale * 11, '#171923');
-  p.polygon([x - 57 * scale, ground - 8 * scale, x - 36 * scale, ground - 23 * scale,
-    x + 6 * scale, ground - 20 * scale, x + 20 * scale, ground - 7 * scale, x - 22 * scale, ground - 1 * scale], color);
-  p.line([x + 52 * scale, ground - 13 * scale, x + 39 * scale, ground - 4 * scale,
-    x + 24 * scale, ground - 7 * scale], '#242431', scale * 10);
-  p.ellipse(x + 58 * scale, ground - 14 * scale, 9 * scale, 7 * scale, color);
-  if (timer > 1.95) {
-    p.line([x - scale * 30, ground - scale * 8, x - scale * 53, ground - scale * 32], '#ffd498', scale * 2.2);
-    p.line([x - scale * 24, ground - scale * 6, x - scale * 22, ground - scale * 30], '#ffa366', scale * 2.5);
-    p.line([x - scale * 18, ground - scale * 5, x - scale * 4, ground - scale * 19], '#ffe4ba', scale * 2);
+  p.ellipse(localX(-51), ground - scale * 3, scale * 16, scale * 9, '#171923');
+  p.ellipse(localX(15), ground - scale * 4, scale * 17, scale * 11, '#171923');
+  p.polygon([localX(-57), ground - 8 * scale, localX(-36), ground - 23 * scale,
+    localX(6), ground - 20 * scale, localX(20), ground - 7 * scale, localX(-22), ground - 1 * scale], color);
+  p.line([localX(52 + separation), ground - 13 * scale - bounce,
+    localX(39 + separation), ground - 4 * scale - bounce,
+    localX(24 + separation), ground - 7 * scale - bounce], '#242431', scale * 10);
+  p.ellipse(localX(58 + separation), ground - 14 * scale - bounce, 9 * scale, 7 * scale, color);
+  if (elapsed < 0.47) {
+    p.line([localX(-30), ground - scale * 8, localX(-53), ground - scale * 32], '#ffd498', scale * 2.2);
+    p.line([localX(-24), ground - scale * 6, localX(-22), ground - scale * 30], '#ffa366', scale * 2.5);
+    p.line([localX(-18), ground - scale * 5, localX(-4), ground - scale * 19], '#ffe4ba', scale * 2);
   }
-  if (timer > 1.2) {
-    p.line([x - scale * 64, ground + scale * 6, x - scale * 93, ground + scale * 12], '#ffc075', scale * 2.3);
-    p.line([x - scale * 52, ground + scale * 11, x - scale * 75, ground + scale * 19], '#ff9777', scale * 1.4);
+  if (elapsed < 1.1) {
+    p.line([localX(-64), ground + scale * 6, localX(-93), ground + scale * 12], '#ffc075', scale * 2.3);
+    p.line([localX(-52), ground + scale * 11, localX(-75), ground + scale * 19], '#ff9777', scale * 1.4);
   }
 }
 
 type RiderPose = {
   swing?: Swing | null;
-  down?: number;
+  fall?: { remaining: number; duration: number; side: number };
   weapon?: Race['weapon'];
   chainEquipped?: boolean;
 };
 
 function bike(p: Painter, x: number, y: number, scale: number, color: string, lean: number, boost: boolean,
-  { swing = null, down = 0, weapon, chainEquipped }: RiderPose = {}) {
-  if (down > 0) {
-    fallenBike(p, x, y, scale, color, down);
-    return;
+  { swing = null, fall, weapon, chainEquipped }: RiderPose = {}) {
+  let fallTilt = 0;
+  if (fall && fall.remaining > 0) {
+    const elapsed = fall.duration - fall.remaining;
+    if (elapsed >= 0.23 && fall.remaining > 0.25) {
+      fallenBike(p, x, y, scale, color, elapsed, fall.side);
+      return;
+    }
+    fallTilt = fall.side * smoothstep(Math.min(elapsed / 0.23, fall.remaining / 0.25)) * 1.4;
   }
-  const point = (u: number, v: number) => [x + (u - v * lean * 0.24) * scale, y + v * scale];
+  const profile = swing && strikes[swing.strike];
+  const progress = swing && profile ? clamp(1 - swing.remaining / profile.duration, 0, 1) : 0;
+  const impact = profile ? profile.impact : 0.5;
+  const windUp = Math.sin(Math.PI * smoothstep(progress / impact));
+  const release = smoothstep((progress - impact) / (1 - impact));
+  const followThrough = Math.sin(Math.PI * release);
+  const drive = smoothstep((progress - impact * 0.34) / (impact * 0.66)) * (1 - release);
+  const swingTilt = swing ? swing.side * (0.18 * drive - 0.12 * windUp + 0.06 * followThrough) : 0;
+  const angle = lean * 0.22 + swingTilt + fallTilt;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const point = (u: number, v: number) => [x + (u * cos - v * sin) * scale, y + (u * sin + v * cos) * scale];
   const points = (coordinates: number[]) => {
     const output: number[] = [];
     for (let i = 0; i < coordinates.length; i += 2) output.push(...point(coordinates[i], coordinates[i + 1]));
@@ -317,10 +342,14 @@ function bike(p: Painter, x: number, y: number, scale: number, color: string, le
     }
   }
 
-  polygon([-43,-91, -37,-96, -30,-87, -33,-74, -29,-62, -37,-58, -46,-72], '#24232d');
-  polygon([43,-91, 37,-96, 30,-87, 33,-74, 29,-62, 37,-58, 46,-72], '#24232d');
-  line([-34,-76,-39,-71,-35,-62], '#584758', 3);
-  line([34,-76,39,-71,35,-62], '#76636b', 3);
+  if (swing?.strike !== 'kick' || swing.side !== -1) {
+    polygon([-43,-91, -37,-96, -30,-87, -33,-74, -29,-62, -37,-58, -46,-72], '#24232d');
+    line([-34,-76,-39,-71,-35,-62], '#584758', 3);
+  }
+  if (swing?.strike !== 'kick' || swing.side !== 1) {
+    polygon([43,-91, 37,-96, 30,-87, 33,-74, 29,-62, 37,-58, 46,-72], '#24232d');
+    line([34,-76,39,-71,35,-62], '#76636b', 3);
+  }
   line([-50,-103,-44,-99,-36,-99], '#211e28', 4);
   line([50,-103,44,-99,36,-99], '#211e28', 4);
   ellipse(-48,-104,6,2.5,'#766579');
@@ -340,54 +369,69 @@ function bike(p: Painter, x: number, y: number, scale: number, color: string, le
 
   if (swing) {
     const direction = swing.side;
-    const progress = 1 - swing.remaining / strikes[swing.strike].duration;
-    const extension = Math.sin(progress * Math.PI);
     if (swing.strike === 'kick') {
-      const knee = direction * (34 + extension * 28);
-      const foot = direction * (43 + extension * 56);
-      const height = -57 - extension * 17;
-      if (extension > 0.3) {
-        line([knee, height + 15, foot + direction * 11, height + 8, foot + direction * 27, height - 10], '#ff74468c', 6);
-        line([foot - direction * 8, height + 10, foot + direction * 17, height + 4,
-          foot + direction * 24, height - 6], '#ffc18b', 2.8);
+      const knee = direction * (35 - windUp * 8 + drive * 29);
+      const kneeHeight = -67 - windUp * 18 - drive * 12 + followThrough * 7;
+      const foot = direction * (37 - windUp * 5 + drive * 69);
+      const footHeight = -38 - windUp * 18 - drive * 38 + followThrough * 17;
+      if (drive > 0.63) {
+        line([knee, kneeHeight + 13, foot + direction * 8, footHeight + 10,
+          foot + direction * 22, footHeight + 1], '#ee845c80', 4.2);
+        line([foot - direction * 8, footHeight + 9, foot + direction * 13, footHeight + 5], '#ffc18b', 2.4);
       }
-      line([direction * 22, -66, knee, height + 4, foot - direction * 8, height], '#221e2b', 19);
-      line([direction * 24, -69, knee, height, foot - direction * 8, height - 3], '#635363', 11);
-      polygon([foot - direction * 10, height - 9, foot + direction * 9, height - 11,
-        foot + direction * 14, height - 7, foot + direction * 12, height + 2,
-        foot - direction * 10, height + 5], '#211d28');
-      line([foot - direction * 8, height - 7, foot + direction * 10, height - 8], '#d0ac98', 2.4);
+      line([direction * 22,-75, knee,kneeHeight, foot - direction * 8,footHeight], '#221e2b', 18);
+      line([direction * 23,-77, knee,kneeHeight - 3, foot - direction * 7,footHeight - 3], '#635363', 10);
+      ellipse(knee, kneeHeight - 2, 6, 5.4, '#453b4c');
+      polygon([foot - direction * 12,footHeight - 9, foot + direction * 8,footHeight - 11,
+        foot + direction * 14,footHeight - 6, foot + direction * 11,footHeight + 3,
+        foot - direction * 11,footHeight + 5], '#211d28');
+      line([foot - direction * 8,footHeight - 7, foot + direction * 9,footHeight - 8], '#d0ac98', 2.4);
+      line([foot - direction * 8,footHeight + 4, foot + direction * 10,footHeight + 2], '#5c4e56', 2);
       line([direction * 36,-102,direction * 45,-96,direction * 48,-101], '#332b39', 10);
     } else {
-      const hand = direction * (50 + extension * 32);
-      const handY = -110 + progress * 21;
-      line([direction * 32,-104, direction * 49,-100, hand,handY], '#332b39', 11);
-      line([direction * 34,-105, direction * 46,-101], color, 3);
+      const chain = swing.strike === 'chain';
+      const hand = direction * ((chain ? 42 : 48) + windUp * 14 + drive * (chain ? 38 : 32));
+      const handY = chain ? -61 - windUp * 44 - drive * 41 + followThrough * 5
+        : -101 - windUp * 21 - drive * 5 + followThrough * 14;
+      const elbow = direction * (42 + drive * 13 - windUp * 4);
+      const elbowY = -96 - windUp * 14 + followThrough * 6;
+      line([direction * 32,-104, elbow,elbowY, hand,handY], '#252130', 12);
+      line([direction * 33,-106, elbow,elbowY - 2, hand,handY - 2], '#564b5d', 5);
+      line([direction * 33,-106, direction * 41,-103 - windUp * 4], color, 2.5);
       ellipse(hand, handY, 5, 5, '#5d4b58');
-      if (swing.strike === 'chain') {
+      if (chain) {
+        const reach = smoothstep(drive * 0.96 + windUp * 0.22 + followThrough * 0.18);
         const links = Array.from({ length: 11 }, (_, index) => {
-          const fraction = index / 10;
+          const part = index / 10;
+          const coilX = 7 * Math.sin(part * Math.PI * 2);
+          const coilY = 9 * (1 - Math.cos(part * Math.PI * 2));
+          const extendedX = part * (32 + drive * 84);
+          const extendedY = -Math.sin(part * Math.PI) * 14 +
+            part * (followThrough * 27 - drive * 9) + part ** 2 * Math.sin(progress * Math.PI * 2 - part * 3) * 15;
           return [
-            hand + direction * fraction * (25 + extension * 90),
-            handY - Math.sin(fraction * Math.PI) * 21
-              + fraction * Math.sin(progress * Math.PI * 2 - fraction * 2) * 32,
+            hand + direction * (coilX * (1 - reach) + extendedX * reach),
+            handY + coilY * (1 - reach) + extendedY * reach,
           ];
         });
-        line(links.flat(), '#283248', 6);
+        line(links.flat(), '#283248', 5.5);
         for (const [index, [linkX, linkY]] of links.entries()) {
-          ellipse(linkX, linkY, index % 2 ? 2.6 : 4.8, 3.3, '#b9d4e4');
-          if (index % 2 === 0) ellipse(linkX, linkY, 2.6, 1.4, '#44556a');
+          ellipse(linkX, linkY, index % 2 ? 2.5 : 4.3, 3, '#b9d4e4');
+          if (index % 2 === 0) ellipse(linkX, linkY, 2.1, 1.25, '#44556a');
         }
-        const [tipX, tipY] = links[links.length - 1];
-        line([tipX, tipY - 9, tipX + direction * 6, tipY, tipX, tipY + 9], '#a9eff5c4', 2.3);
+        ellipse(hand, handY, 4.5, 4.2, '#685662');
       } else if (swing.strike === 'club' || swing.strike === 'pipe') {
         const club = swing.strike === 'club';
-        const tipX = hand + direction * (28 + extension * 17);
-        const tipY = handY - 35 + progress * 53;
-        line([tipX - direction * 9, tipY - 20, tipX, tipY, tipX - direction * 3, tipY + 16], '#f7be7c82', 4.5);
-        line([hand - direction * 9, handY + 5, tipX, tipY], '#25232f', 10);
-        line([hand, handY, tipX, tipY], club ? '#bd9468' : '#c1bdc6', club ? 6.8 : 5);
-        ellipse(tipX, tipY, 4.8, 3.6, club ? '#e9bf91' : '#f3e8d9');
+        const swingAngle = -1.29 - windUp * 0.72 + drive * 1.22 + followThrough * 0.64;
+        const reachX = direction * Math.cos(swingAngle);
+        const reachY = Math.sin(swingAngle);
+        const length = club ? 42 : 46;
+        const tipX = hand + reachX * length;
+        const tipY = handY + reachY * length;
+        line([hand - reachX * 6,handY - reachY * 6, tipX,tipY], '#24212d', club ? 10 : 8);
+        line([hand,handY, tipX,tipY], club ? '#bd9468' : '#c1bdc6', club ? 5.8 : 4.5);
+        if (club) line([hand + reachX * 21,handY + reachY * 21, tipX,tipY], '#bd9468', 8.1);
+        line([hand + reachX * 12,handY + reachY * 12 - 2, tipX,tipY - 2], club ? '#e1b68b' : '#eee7e0', 1.65);
+        ellipse(hand, handY, 4.7, 4.4, '#685662');
       }
     }
     line([-direction * 36,-102,-direction * 45,-96,-direction * 48,-101], '#332b39', 10);
@@ -493,7 +537,10 @@ export function drawScene(p: Painter, race: Race, w: number, h: number, clock: n
     const scale = at.scale / 90;
     const x = at.x + rival.x * ROAD_HALF * at.scale;
     const lean = clamp(rival.stagger * 1.3 + Math.sin(clock * 1.3 + rival.lane * 8) * 0.07, -1, 1);
-    objects.push({ z, draw: () => bike(p, x, at.y, scale, rival.color, lean, false, rival) });
+    objects.push({ z, draw: () => bike(p, x, at.y, scale, rival.color, lean, false, {
+      swing: rival.swing,
+      fall: { remaining: rival.down, duration: RIVAL_DOWN_DURATION, side: rival.stagger < 0 ? -1 : 1 },
+    }) });
   }
   for (const traffic of race.traffic) {
     const z = traffic.distance - race.distance + RIDER_DEPTH;
@@ -537,7 +584,12 @@ export function drawScene(p: Painter, race: Race, w: number, h: number, clock: n
   const rider = project(RIDER_DEPTH);
   const playerX = rider.x + race.x * ROAD_HALF * rider.scale;
   const playerY = rider.y - unit * 10 + (race.phase === 'racing' ? Math.sin(clock * 22) * unit * 1.2 : 0);
-  bike(p, playerX, playerY, unit * (hero ? 1.34 : 1.14), race.bike.color, race.lean, race.boosting, race);
+  bike(p, playerX, playerY, unit * (hero ? 1.34 : 1.14), race.bike.color, race.lean, race.boosting, {
+    swing: race.swing,
+    weapon: race.weapon,
+    chainEquipped: race.chainEquipped,
+    fall: { remaining: race.down, duration: PLAYER_DOWN_DURATION, side: race.lean < 0 ? -1 : 1 },
+  });
 
   const speedRatio = race.speed / race.bike.topSpeed;
   if (speedRatio > 0.74) {
