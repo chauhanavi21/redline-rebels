@@ -25,7 +25,7 @@ Open the local URL Expo prints in a desktop browser and choose **Start race**.
 | Lash the chain | V |
 | Pause or resume | Esc or P |
 
-Kick when a rival is lined up beside you. A kick sweeps across the road and knocks the nearest aligned rider away. Gold pickups equip a short-range club or pipe. Blue pickups equip a longer-range chain that pulls and slows rivals. The two pickup slots each hold three uses. Knockdowns earn back some turbo charge. Four marked lanes leave room to pass traffic and rivals.
+Kick when a rival is lined up beside you. A kick sweeps across the road and knocks the nearest aligned rider away. Gold pickups equip a short-range club or pipe. Blue pickups equip a longer-range chain that pulls and slows rivals. Both weapons stay equipped for the race and can be used repeatedly. Knockdowns earn back some turbo charge. Four marked lanes leave room to pass traffic and rivals.
 
 On a phone, **Start race** opens a separate landscape screen. Turn your phone sideways if your browser asks. Punch, kick, weapon, chain, and steering controls sit on the left. Turbo, brake, and throttle sit on the right.
 

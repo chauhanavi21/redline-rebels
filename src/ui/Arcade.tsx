@@ -257,9 +257,10 @@ export default function Arcade({ raceScreen = false }: { raceScreen?: boolean })
                         <View style={[styles.touchGroup, styles.touchCombat]}>
                           {control('punch', 'Punch', 'HIT')}
                           {control('kick', 'Kick', 'KICK', { accent: '#ff856e' })}
-                          {control('weapon', 'Use weapon', status.weapon
-                            ? status.weapon.kind.toUpperCase() + ' ×' + status.weapon.charges : 'WEAPON', { accent: '#e7ae66' })}
-                          {control('chain', 'Use chain', status.chainCharges ? 'CHAIN ×' + status.chainCharges : 'CHAIN', { accent: '#8ad5df' })}
+                          {control('weapon', 'Use weapon', status.weapon?.toUpperCase() ?? 'WEAPON', {
+                            accent: status.weapon ? '#e7ae66' : '#977345',
+                          })}
+                          {control('chain', 'Use chain', 'CHAIN', { accent: status.chainEquipped ? '#8ad5df' : '#5b8b98' })}
                         </View>
                         <View style={styles.touchSteering} pointerEvents="box-none">
                           <View style={styles.touchGroup}>

@@ -5,6 +5,8 @@ import { makePickups, makeTraffic, Pickup, Traffic } from './roadObjects';
 export const TURBO_INCREMENT = 16;
 export const RIDER_COUNT = 8;
 export const ROAD_HALF = 7.8;
+export const PLAYER_DOWN_DURATION = 2.15;
+export const RIVAL_DOWN_DURATION = 2.45;
 
 export type Phase = 'ready' | 'countdown' | 'racing' | 'paused' | 'finished';
 export type Control = 'accelerate' | 'brake' | 'left' | 'right' | 'boost' | Attack;
@@ -25,6 +27,8 @@ type Rival = {
   swing: Swing | null;
 };
 
+type PlayerSwing = Swing & { target: Rival | undefined };
+
 export type Race = {
   phase: Phase;
   course: Course;
@@ -38,7 +42,7 @@ export type Race = {
   boost: number;
   boosting: boolean;
   throttle: boolean;
-  swing: Swing | null;
+  swing: PlayerSwing | null;
   cooldown: number;
   shake: number;
   notice: string;
@@ -50,8 +54,8 @@ export type Race = {
   down: number;
   crashes: number;
   knockdowns: number;
-  weapon: { kind: HandWeapon; charges: number } | null;
-  chainCharges: number;
+  weapon: HandWeapon | null;
+  chainEquipped: boolean;
   outcome: Outcome | null;
   rivals: Rival[];
   pickups: Pickup[];
@@ -64,7 +68,7 @@ export type Race = {
 export type RaceStatus = Pick<
   Race,
   'phase' | 'course' | 'bike' | 'countdown' | 'distance' | 'place' | 'boost' | 'boosting' | 'throttle' | 'elapsed' | 'notice'
-  | 'condition' | 'crashes' | 'knockdowns' | 'weapon' | 'chainCharges' | 'outcome'
+  | 'condition' | 'crashes' | 'knockdowns' | 'weapon' | 'chainEquipped' | 'outcome'
 > & { kmh: number; police: 'pursuit' | 'nearby' | null };
 
 const grid = [
@@ -113,7 +117,7 @@ export function createRace(phase: 'ready' | 'countdown' = 'ready', course: Cours
     crashes: 0,
     knockdowns: 0,
     weapon: null,
-    chainCharges: 0,
+    chainEquipped: false,
     outcome: null,
     rivals: grid.map((rival, index) => ({
       ...rival,
@@ -151,7 +155,7 @@ export function readStatus(race: Race): RaceStatus {
     crashes: race.crashes,
     knockdowns: race.knockdowns,
     weapon: race.weapon,
-    chainCharges: race.chainCharges,
+    chainEquipped: race.chainEquipped,
     outcome: race.outcome,
     police: !race.police ? null : race.distance - race.police.distance < 35 ? 'nearby' : 'pursuit',
   };
@@ -167,6 +171,7 @@ function finish(race: Race, outcome: Outcome) {
   race.phase = 'finished';
   race.boosting = false;
   race.throttle = false;
+  race.swing = null;
   race.notice = '';
 }
 
@@ -178,7 +183,7 @@ function crash(race: Race, damage: number, notice: string) {
   race.crashes += 1;
   race.condition = Math.max(0, race.condition - damage);
   race.speed = 0;
-  race.down = 2.15;
+  race.down = PLAYER_DOWN_DURATION;
   race.swing = null;
   race.boosting = false;
   race.throttle = false;
@@ -187,41 +192,65 @@ function crash(race: Race, damage: number, notice: string) {
   if (!race.condition) finish(race, 'wrecked');
 }
 
-function tickSwing(swing: Swing | null, dt: number) {
+function tickSwing<T extends Swing>(swing: T | null, dt: number) {
   if (!swing) return null;
   swing.remaining -= dt;
   return swing.remaining > 0 ? swing : null;
 }
 
-function chargeAttack(race: Race, attack: Attack | undefined, steer: number) {
-  if (!attack || race.cooldown > 0 || race.speed < 6) return;
-  const strike = attack === 'weapon' ? race.weapon?.kind : attack;
-  if (!strike || (strike === 'chain' && !race.chainCharges)) {
-    announce(race, strike === 'chain' ? 'PICK UP A CHAIN' : 'PICK UP A CLUB OR PIPE');
-    return;
-  }
-  const { label, power, reach, behind, ahead, recovery, duration, stagger } = strikes[strike];
+function inAttackLine(race: Race, rival: Rival, strike: Strike, aim: number, travel: number) {
+  const { reach, behind, ahead } = strikes[strike];
+  const gap = rival.distance - race.distance;
+  const side = (rival.x - race.x) * ROAD_HALF;
+  return rival.down === 0 && gap >= -behind - travel && gap <= ahead + travel &&
+    Math.abs(side) <= reach + travel * 0.2 && side * aim >= 0 &&
+    (strike !== 'kick' || Math.abs(side) >= 0.55);
+}
+
+function findAttackTarget(race: Race, strike: Strike, aim: number) {
   let target: Rival | undefined;
   let closest = Infinity;
   for (const rival of race.rivals) {
+    if (!inAttackLine(race, rival, strike, aim, 0)) continue;
     const gap = rival.distance - race.distance;
     const side = (rival.x - race.x) * ROAD_HALF;
-    if (rival.down > 0 || gap < -behind || gap > ahead || Math.abs(side) > reach || side * steer < 0) continue;
-    // The kick sweeps sideways. A rival directly in front of the bike is outside that line.
-    if (strike === 'kick' && Math.abs(side) < 0.55) continue;
     const separation = Math.abs(gap) + Math.abs(side) * 0.77;
     if (separation < closest) {
       closest = separation;
       target = rival;
     }
   }
-  const side = (target ? target.x < race.x : steer < 0) ? -1 : 1;
-  race.swing = { strike, side, remaining: duration };
-  race.cooldown = recovery;
-  if (attack === 'weapon' && race.weapon) {
-    race.weapon = race.weapon.charges > 1 ? { ...race.weapon, charges: race.weapon.charges - 1 } : null;
+  return target;
+}
+
+function startAttack(race: Race, attack: Attack | undefined, steer: number) {
+  if (!attack || race.cooldown > 0 || race.speed < 6) return;
+  const strike = attack === 'weapon' ? race.weapon : attack;
+  if (!strike || (strike === 'chain' && !race.chainEquipped)) {
+    announce(race, strike === 'chain' ? 'PICK UP A CHAIN' : 'PICK UP A CLUB OR PIPE');
+    return;
   }
-  if (attack === 'chain') race.chainCharges -= 1;
+  const { recovery, duration } = strikes[strike];
+  const target = findAttackTarget(race, strike, steer);
+  const side = (target ? target.x < race.x : steer < 0) ? -1 : 1;
+  race.swing = { strike, side, remaining: duration, target };
+  race.cooldown = recovery;
+}
+
+function advancePlayerSwing(race: Race, dt: number) {
+  const swing = race.swing;
+  if (!swing) return;
+  const { strike, side } = swing;
+  const { label, power, duration, impact, stagger } = strikes[strike];
+  const impactRemaining = duration * (1 - impact);
+  const before = swing.remaining;
+  race.swing = tickSwing(swing, dt);
+  if (before <= impactRemaining || swing.remaining > impactRemaining) return;
+
+  // Keep the intended rider through small shifts during the wind-up.
+  const target = swing.target && inAttackLine(race, swing.target, strike, side, 4.5)
+    ? swing.target
+    : findAttackTarget(race, strike, side);
   if (!target) return;
   target.balance -= power;
   target.stagger = side * stagger;
@@ -230,7 +259,7 @@ function chargeAttack(race: Race, attack: Attack | undefined, steer: number) {
     announce(race, strike === 'chain' ? 'CHAIN PULL' : label + ' HIT');
     return;
   }
-  target.down = 2.45;
+  target.down = RIVAL_DOWN_DURATION;
   target.swing = null;
   race.knockdowns += 1;
   race.boost = Math.min(1, race.boost + 0.17);
@@ -304,8 +333,8 @@ function roadEncounters(race: Race, dt: number) {
   for (const pickup of race.pickups) {
     if (pickup.taken || Math.abs(pickup.distance - race.distance) > 2.9 || Math.abs(pickup.x - race.x) * ROAD_HALF > 1.4) continue;
     pickup.taken = true;
-    if (pickup.weapon === 'chain') race.chainCharges = 3;
-    else race.weapon = { kind: pickup.weapon, charges: 3 };
+    if (pickup.weapon === 'chain') race.chainEquipped = true;
+    else race.weapon = pickup.weapon;
     announce(race, strikes[pickup.weapon].label + ' EQUIPPED');
     break;
   }
@@ -352,7 +381,7 @@ export function advanceRace(race: Race, input: Controls, dt: number) {
   race.shake = Math.max(0, race.shake - dt * 2.7);
   race.noticeTime = Math.max(0, race.noticeTime - dt);
   if (race.noticeTime === 0) race.notice = '';
-  race.swing = tickSwing(race.swing, dt);
+  advancePlayerSwing(race, dt);
 
   const previousDistance = race.distance;
   if (recovering && race.down === 0) {
@@ -383,7 +412,7 @@ export function advanceRace(race: Race, input: Controls, dt: number) {
     } else race.speed = Math.max(0, race.speed - 5.7 * dt);
 
     race.distance = Math.min(race.course.length, race.distance + race.speed * dt);
-    chargeAttack(race, attacks.find((attack) => input[attack]), steer);
+    startAttack(race, attacks.find((attack) => input[attack]), steer);
   }
 
   const finishFraction = race.distance === race.course.length
